@@ -46,7 +46,9 @@ jobs:
     env:
       # Where the unsplit export lands; `prepare:litert` reads it and never the
       # published release, so a rebuild cannot verify itself against its own output.
-      LITERT_EXPORT_DIR: ${{ runner.temp }}/litert-export
+      # The runner context is unavailable in job-level env. Ubuntu runners use
+      # this fixed temp path; the two export steps both consume this variable.
+      LITERT_EXPORT_DIR: /tmp/litert-export
     steps:
       - uses: actions/checkout@v4
 
