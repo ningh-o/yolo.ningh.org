@@ -1,0 +1,360 @@
+{
+  "courses": [
+    {
+      "id": "foundations",
+      "title": "Computer Vision Foundations",
+      "titleZh": "计算机视觉基础",
+      "summary": "Build the vocabulary and geometry behind every detector: tasks, tensors, boxes, overlap, suppression, metrics and honest splits.",
+      "summaryZh": "建立检测器背后的共同语言：任务、张量、坐标框、重叠度、抑制、指标与可信的数据划分。",
+      "level": "beginner",
+      "hours": 3,
+      "outcomes": [
+        "Choose the right vision task for a product decision.",
+        "Read boxes in every coordinate space without mixing them.",
+        "Explain precision, recall, AP and mAP to a teammate.",
+        "Design a split that does not leak scenes into validation."
+      ],
+      "outcomesZh": [
+        "根据产品决策选择正确的视觉任务。",
+        "在不同坐标空间之间正确读取和转换检测框。",
+        "向同事解释 precision、recall、AP 与 mAP。",
+        "设计不会把同一场景泄漏到验证集的数据划分。"
+      ],
+      "modules": [
+        {
+          "id": "vision-data",
+          "title": "The task and the tensor",
+          "titleZh": "任务与张量",
+          "lessonSlugs": ["vision-tasks", "pixels-and-tensors", "data-splits-and-leakage"]
+        },
+        {
+          "id": "geometry",
+          "title": "Boxes and suppression",
+          "titleZh": "坐标框与抑制",
+          "lessonSlugs": ["boxes-and-coordinates", "boxes-confidence-and-iou", "nms-and-assignment"]
+        },
+        {
+          "id": "metrics",
+          "title": "Metrics that survive review",
+          "titleZh": "经得起复盘的指标",
+          "lessonSlugs": ["precision-recall-map", "evaluation-traps"]
+        }
+      ],
+      "finalAssessment": [
+        {
+          "question": "A product needs to know whether a tray contains a defect, not where it is. What is the smallest sufficient task?",
+          "questionZh": "产品只需要知道托盘里有没有缺陷，不需要知道位置。最小够用的任务是什么？",
+          "options": ["Image classification", "Object detection", "Instance segmentation", "Keypoint estimation"],
+          "optionsZh": ["图像分类", "目标检测", "实例分割", "关键点估计"],
+          "answer": 0,
+          "explain": "If the action is pass/fail for the whole tray, a classifier has the smallest annotation and runtime cost.",
+          "explainZh": "如果动作只是整盘通过/不通过，分类器的标注和运行成本最低。"
+        },
+        {
+          "question": "What does a high mAP@50 with a much lower mAP@50-95 usually indicate?",
+          "questionZh": "mAP@50 很高但 mAP@50-95 明显更低，通常说明什么？",
+          "options": [
+            "The classes are imbalanced",
+            "Objects are found but boxes are loose",
+            "The model is too small",
+            "NMS is disabled"
+          ],
+          "optionsZh": ["类别不平衡", "能找到目标但框不够紧", "模型太小", "禁用了 NMS"],
+          "answer": 1,
+          "explain": "The relaxed IoU threshold accepts loose boxes; stricter thresholds expose localisation error.",
+          "explainZh": "宽松的 IoU 阈值能容忍松框，更严格的阈值会暴露定位误差。"
+        },
+        {
+          "question": "Which split is most likely to leak?",
+          "questionZh": "哪种划分最容易发生泄漏？",
+          "options": [
+            "Grouping by camera",
+            "Randomly splitting frames from one video",
+            "Holding out a separate day",
+            "Grouping by patient"
+          ],
+          "optionsZh": ["按摄像头分组", "把同一视频的帧随机划分", "留出另一天", "按病人分组"],
+          "answer": 1,
+          "explain": "Frames from one video share scene and near-duplicate content; a random frame split leaks those conditions.",
+          "explainZh": "同一视频的帧共享场景且近似重复，随机划分会把相同条件泄漏到验证集。"
+        }
+      ]
+    },
+    {
+      "id": "lineage",
+      "title": "YOLO Model Lineage",
+      "titleZh": "YOLO 模型谱系",
+      "summary": "Follow the ideas from Darknet to YOLO26: what changed, which organisation shipped it, and which trade-off each generation made.",
+      "summaryZh": "从 Darknet 到 YOLO26 追踪设计思想：每一代改了什么、由谁发布、做了什么取舍。",
+      "level": "intermediate",
+      "hours": 2.5,
+      "outcomes": [
+        "Separate research lineages from marketing version numbers.",
+        "Explain the shift from anchors to anchor-free heads.",
+        "Read an architecture block diagram and identify its head."
+      ],
+      "outcomesZh": [
+        "区分研究谱系与营销版本号。",
+        "解释从锚框到无锚框检测头的转变。",
+        "阅读架构框图并识别检测头类型。"
+      ],
+      "modules": [
+        {
+          "id": "early",
+          "title": "Darknet years",
+          "titleZh": "Darknet 年代",
+          "lessonSlugs": ["darknet-years-v1-v3", "engineering-era-v4-v7"]
+        },
+        {
+          "id": "modern",
+          "title": "Anchor-free and attention",
+          "titleZh": "无锚框与注意力",
+          "lessonSlugs": ["anchor-free-head-v8", "nms-free-v9-v10-v26", "attention-blocks-v11-v13"]
+        },
+        {
+          "id": "yolo26",
+          "title": "YOLO26 and beyond",
+          "titleZh": "YOLO26 与之后",
+          "lessonSlugs": ["yolo26-and-beyond"]
+        }
+      ],
+      "finalAssessment": [
+        {
+          "question": "Which statement about YOLO version numbers is the safest?",
+          "questionZh": "关于 YOLO 版本号，哪种说法最稳妥？",
+          "options": [
+            "They form one continuous official sequence",
+            "They include independent research lines and marketing claims",
+            "Higher number always means higher accuracy",
+            "All versions share one license"
+          ],
+          "optionsZh": [
+            "它们是一条连续官方序列",
+            "其中包含独立研究线与营销宣称",
+            "数字越大精度一定越高",
+            "所有版本许可证相同"
+          ],
+          "answer": 1,
+          "explain": "The lineage is not a straight line; check the organisation, paper and license for each family.",
+          "explainZh": "谱系不是直线；每个家族都要核对发布组织、论文和许可证。"
+        },
+        {
+          "question": "What is the main output difference of an end-to-end YOLO26 export?",
+          "questionZh": "YOLO26 end-to-end 导出的主要输出差异是什么？",
+          "options": [
+            "It has no boxes",
+            "It returns final rows instead of a dense raw grid",
+            "It cannot run in a browser",
+            "It uses no classes"
+          ],
+          "optionsZh": ["没有检测框", "返回最终检测行而不是稠密原始网格", "不能在浏览器运行", "不使用类别"],
+          "answer": 1,
+          "explain": "The selection step is inside the graph, so the output contract is different from a raw head.",
+          "explainZh": "选择步骤被放进图内部，因此输出契约不同于原始检测头。"
+        }
+      ]
+    },
+    {
+      "id": "datasets",
+      "title": "Datasets & Annotation",
+      "titleZh": "数据集与标注",
+      "summary": "Turn a product question into a label specification, collect representative data, measure annotation quality and audit the result.",
+      "summaryZh": "把产品问题变成标注规范，采集有代表性的数据，度量标注质量，并在训练前完成审计。",
+      "level": "beginner",
+      "hours": 3,
+      "outcomes": [
+        "Write an acceptance test and label specification.",
+        "Design a three-pass collection plan: bulk, corners, negatives.",
+        "Measure agreement and audit a YOLO dataset."
+      ],
+      "outcomesZh": [
+        "写出验收测试与标注规范。",
+        "设计三遍采集计划：主体、边角、负样本。",
+        "度量标注一致性并审计 YOLO 数据集。"
+      ],
+      "modules": [
+        {
+          "id": "define",
+          "title": "Define the problem",
+          "titleZh": "定义问题",
+          "lessonSlugs": ["problem-definition", "class-taxonomy"]
+        },
+        {
+          "id": "build",
+          "title": "Collect and label",
+          "titleZh": "采集与标注",
+          "lessonSlugs": ["data-collection", "annotation-quality"]
+        },
+        {
+          "id": "validate",
+          "title": "Format and audit",
+          "titleZh": "格式与审计",
+          "lessonSlugs": ["yolo-label-format", "dataset-audit"]
+        }
+      ],
+      "finalAssessment": [
+        {
+          "question": "What should be written before collecting images?",
+          "questionZh": "采集图像之前应该先写什么？",
+          "options": [
+            "The model checkpoint",
+            "The acceptance test and label specification",
+            "The deployment server",
+            "The training curve"
+          ],
+          "optionsZh": ["模型检查点", "验收测试与标注规范", "部署服务器", "训练曲线"],
+          "answer": 1,
+          "explain": "The specification defines what to collect and what counts as correct.",
+          "explainZh": "规范决定采集什么、什么算正确。"
+        },
+        {
+          "question": "Under the Ultralytics YOLO format, how does the trainer treat an image whose `.txt` label file is missing?",
+          "questionZh": "在 Ultralytics YOLO 格式下，训练器如何处理标签 `.txt` 文件缺失的图像？",
+          "options": [
+            "It is treated as a background image with no objects — check that this was intentional",
+            "The image-label pair is broken and must be repaired",
+            "The model is ready",
+            "The split is validation-only"
+          ],
+          "optionsZh": [
+            "会被当作没有目标的背景图处理 —— 请确认这是有意为之",
+            "图像与标签配对损坏，必须修复",
+            "模型已就绪",
+            "该划分只用于验证"
+          ],
+          "answer": 0,
+          "explain": "Ultralytics treats a missing label file like an empty one: the image is kept as a background image with no objects. An empty file is an explicit choice, so a missing file should still be checked.",
+          "explainZh": "Ultralytics 把缺失的标签文件与空文件同等对待：图像会作为没有目标的背景图保留。空文件是有意选择，因此缺失文件仍应核实。"
+        }
+      ]
+    },
+    {
+      "id": "training",
+      "title": "Train, Evaluate, Diagnose",
+      "titleZh": "训练、评估与诊断",
+      "summary": "Run the loop, read the losses, choose a schedule, analyse errors and decide when a checkpoint is actually better.",
+      "summaryZh": "运行训练循环，读懂损失，选择学习率策略，分析错误，并判断检查点是否真的更好。",
+      "level": "intermediate",
+      "hours": 3.5,
+      "outcomes": [
+        "Trace one optimizer step and overfit a tiny batch.",
+        "Read box/class losses and training curves.",
+        "Turn error buckets into one next experiment."
+      ],
+      "outcomesZh": [
+        "追踪一次优化器更新并过拟合一个小批次。",
+        "读懂框/类别损失与训练曲线。",
+        "把错误分桶并转化为下一个实验。"
+      ],
+      "modules": [
+        {
+          "id": "optimize",
+          "title": "The optimisation loop",
+          "titleZh": "优化循环",
+          "lessonSlugs": ["training-loop", "losses", "optimizer-schedule"]
+        },
+        {
+          "id": "generalize",
+          "title": "Generalisation and diagnosis",
+          "titleZh": "泛化与诊断",
+          "lessonSlugs": ["augmentation", "reading-curves", "error-analysis"]
+        },
+        {
+          "id": "capstone",
+          "title": "The complete loop",
+          "titleZh": "完整闭环",
+          "lessonSlugs": ["annotate-train-evaluate"]
+        }
+      ],
+      "finalAssessment": [
+        {
+          "question": "What is the first test when loss barely moves?",
+          "questionZh": "损失几乎不动时，第一个测试是什么？",
+          "options": [
+            "Add layers",
+            "Overfit a tiny batch and verify labels/loss",
+            "Increase resolution",
+            "Remove validation"
+          ],
+          "optionsZh": ["增加层数", "过拟合一个小批次并检查标签/损失", "提高分辨率", "移除验证集"],
+          "answer": 1,
+          "explain": "A tiny-batch overfit isolates data, label, loss and gradient-path bugs.",
+          "explainZh": "小批次过拟合能隔离数据、标签、损失和梯度路径问题。"
+        },
+        {
+          "question": "Train loss falls while validation loss rises. What is the likely diagnosis?",
+          "questionZh": "训练损失下降而验证损失上升，最可能的诊断是？",
+          "options": ["Underfitting", "Overfitting or distribution mismatch", "A broken GPU", "Too few classes"],
+          "optionsZh": ["欠拟合", "过拟合或分布不匹配", "GPU 损坏", "类别太少"],
+          "answer": 1,
+          "explain": "The gap suggests memorisation or a validation distribution that differs from training.",
+          "explainZh": "差距说明模型在记忆，或验证分布与训练不同。"
+        }
+      ]
+    },
+    {
+      "id": "browser",
+      "title": "Browser Engine & Deployment",
+      "titleZh": "浏览器引擎与部署",
+      "summary": "Take the model into a static browser app: letterbox, decode, backends, compiled models, asset budgets and a privacy contract that can be tested.",
+      "summaryZh": "把模型带进静态浏览器应用：letterbox、解码、后端、编译后的模型、资产预算，以及可测试的隐私契约。",
+      "level": "advanced",
+      "hours": 1.9,
+      "outcomes": [
+        "Trace preprocessing and post-processing in the browser.",
+        "Explain how the runtime chooses a backend and reports failures.",
+        "Ship a model with a versioned, privacy-respecting asset budget."
+      ],
+      "outcomesZh": [
+        "追踪浏览器中的预处理与后处理。",
+        "解释运行时如何选择后端并报告失败。",
+        "用可版本化、尊重隐私的资产预算交付模型。"
+      ],
+      "modules": [
+        {
+          "id": "runtime",
+          "title": "The runtime",
+          "titleZh": "运行时",
+          "lessonSlugs": ["browser-litert-inference", "letterbox-and-decode", "engine-backends"]
+        },
+        {
+          "id": "fine-tune",
+          "title": "Fine-tuning: what this build does not do",
+          "titleZh": "微调：本版本不包含什么",
+          "lessonSlugs": ["browser-fine-tuning"]
+        },
+        {
+          "id": "ship",
+          "title": "Ship and observe",
+          "titleZh": "交付与观察",
+          "lessonSlugs": ["deployment-and-privacy"]
+        }
+      ],
+      "finalAssessment": [
+        {
+          "question": "Which output layout needs a separate NMS step?",
+          "questionZh": "哪种输出布局需要单独的 NMS 步骤？",
+          "options": ["End-to-end [1, 300, 6]", "Raw dense [1, 4+C, N]", "Both", "Neither"],
+          "optionsZh": ["端到端输出 [1, 300, 6]", "原始稠密 [1, 4+C, N]", "两者都需要", "都不需要"],
+          "answer": 1,
+          "explain": "The raw grid contains duplicate candidates; the end-to-end graph returns final rows.",
+          "explainZh": "原始网格包含重复候选；端到端图直接返回最终行。"
+        },
+        {
+          "question": "What is the correct response to a backend initialization failure?",
+          "questionZh": "后端初始化失败时正确做法是什么？",
+          "options": [
+            "Crash the page",
+            "Fall back and report the reason",
+            "Return empty detections silently",
+            "Retry the same backend until it succeeds"
+          ],
+          "optionsZh": ["让页面崩溃", "回退并报告原因", "静默返回空检测", "反复重试同一后端直到成功"],
+          "answer": 1,
+          "explain": "A fallback plus a visible reason keeps the user in control and makes debugging possible.",
+          "explainZh": "回退并显示原因让用户可控，也便于排错。"
+        }
+      ]
+    }
+  ]
+}

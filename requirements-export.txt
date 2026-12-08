@@ -1,0 +1,11 @@
+# Converter pins for scripts/export-tflite.py.
+#
+# `assets.yml` installs exactly this file, and a maintainer exporting locally
+# must use the same pins: CI re-exports every graph and refuses to publish when
+# the bytes or digests differ from the committed assets.lock.json.
+#
+# litert-torch 0.10 needs torch < 2.15, and torch 2.14 needs torchao 0.17:
+# torchao 0.18 raises "duplicate registrations for aten.miopen_batch_norm".
+ultralytics==8.4.220
+litert-torch>=0.10.0,<0.11
+torchao==0.17.0

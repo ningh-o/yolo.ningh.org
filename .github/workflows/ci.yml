@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Weights come from a release instead of the repository; the lock pins size
+  # and SHA-256, so a tampered download fails the build.
+  YOLO_ASSETS_BASE_URL: ${{ vars.YOLO_ASSETS_BASE_URL }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.13.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # `pnpm test` loads the real graphs, so the weights have to be on disk
+      # before it runs. Cache only the weight blobs: the graph JSON and templates
+      # live in the checkout and must never come from a stale cache entry.
+      - name: Cache model weights
+        uses: actions/cache@v4
+        with:
+          path: |
+            .assets-pt/*.pt
+            public/litert/*.tflite
+            public/litert/*.tflite.part-*
+          key: assets-${{ hashFiles('assets.lock.json') }}
+      # On the first push the release does not exist yet: the Model assets
+      # workflow creates it in parallel, after installing the converter and
+      # exporting every graph (it budgets 60 minutes). Wait until the release
+      # carries every file the lock pins, not merely until it exists, so the
+      # fetch below cannot race the upload.
+      #
+      # A fork does not own that release, and the Model assets workflow only
+      # publishes from the default branch, so both cases skip the wait: they
+      # would otherwise hang for a release that cannot appear. `assets:fetch`
+      # then reads the mirror or the lock's default URL and fails fast with an
+      # actionable message if neither is reachable. See docs/model-assets.md.
+      - name: Wait for the model-asset release on the first publish
+        if: >-
+          github.event_name == 'push' &&
+          env.YOLO_ASSETS_BASE_URL == '' &&
+          github.repository == 'ningh-o/yolo.ningh.org' &&
+          github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          expected=$(node -e "const lock=require('./assets.lock.json');for (const file of lock.files) if (file.path.startsWith('public/litert/')) console.log(require('path').basename(file.path))")
+          deadline=$((SECONDS + 70 * 60))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            if have=$(gh release view assets-v1 --json assets --jq '.assets[].name' 2>/dev/null); then
+              missing=$(comm -13 <(printf '%s\n' "$have" | sort -u) <(printf '%s\n' "$expected" | sort -u) | grep -c . || true)
+              if [ "$missing" -eq 0 ]; then
+                echo 'assets-v1 carries every file assets.lock.json pins'
+                exit 0
+              fi
+              echo "assets-v1 is still missing $missing locked file(s); waiting"
+            else
+              echo 'assets-v1 is not published yet; waiting for the Model assets workflow'
+            fi
+            sleep 30
+          done
+          echo 'the model-asset release was still incomplete after 70 minutes' >&2
+          exit 1
+      - run: pnpm assets:fetch:release
+      - run: pnpm assets:verify --profile release
+      # `app/lib/engine/catalog.ts` imports the generated manifest, so a fresh
+      # checkout must compile it before `tsc`. With no checkpoint it is an empty
+      # typed manifest, which is all typecheck needs; `test:coverage` and `build`
+      # reuse the compiled graphs and their cache.
+      - run: pnpm prepare:engine
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test:coverage
+      - run: pnpm build
+      # The browser gate. GitHub's ubuntu runner has no WebGPU, so this exercises
+      # the WASM path the app must also support; smoke:parity needs WebGPU and
+      # stays a local/GPU-runner gate.
+      - name: LiteRT browser smoke (WASM)
+        timeout-minutes: 45
+        env:
+          BASE_URL: http://localhost:4173
+        run: |
+          set -euo pipefail
+          CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+          if [ -z "$CHROME_PATH" ]; then
+            echo 'no Chrome binary found on the runner' >&2
+            exit 1
+          fi
+          export CHROME_PATH
+          pnpm exec vite preview --outDir build/client --port 4173 --strictPort > preview.log 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:4173/ >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo 'preview server did not start' >&2
+            cat preview.log >&2
+            exit 1
+          fi
+          pnpm smoke:litert

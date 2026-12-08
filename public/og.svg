@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#07080a"/>
+  <g stroke="#ffffff" stroke-opacity=".05">
+    <path d="M0 90h1200M0 180h1200M0 270h1200M0 360h1200M0 450h1200M0 540h1200"/>
+    <path d="M100 0v630M200 0v630M300 0v630M400 0v630M500 0v630M600 0v630M700 0v630M800 0v630M900 0v630M1000 0v630M1100 0v630"/>
+  </g>
+  <g transform="translate(80 60) scale(1.75)">
+    <rect x="2" y="2" width="60" height="60" rx="14" fill="#c8ff4d"/>
+    <path d="M18 26v-6h6 M38 20h6v6 M46 38v6h-6 M26 46h-6v-6" fill="none" stroke="#0a0c0e" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="32" cy="33" r="4.5" fill="#0a0c0e"/>
+  </g>
+  <text x="80" y="290" fill="#eef0f3" font-family="Helvetica, Arial, sans-serif" font-size="96" letter-spacing="-4">YOLO Lab</text>
+  <text x="80" y="350" fill="#8d95a0" font-family="Courier, monospace" font-size="24" letter-spacing="3">REAL-TIME VISION, IN THE BROWSER</text>
+  <text x="80" y="470" fill="#c8ff4d" font-family="Courier, monospace" font-size="22">v1 → YOLO26 · LITERT · LOCAL-FIRST</text>
+  <text x="80" y="540" fill="#5f6771" font-family="Courier, monospace" font-size="18">yolo.ningh.org · AGPL-3.0</text>
+</svg>

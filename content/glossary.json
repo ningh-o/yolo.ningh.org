@@ -1,0 +1,1080 @@
+{
+  "entries": [
+    {
+      "id": "anchor",
+      "category": "detection",
+      "term": "Anchor",
+      "expansion": "Prior box",
+      "aliases": ["anchor box", "prior box", "anchor prior"],
+      "body": "A reference box of a fixed size and aspect ratio attached to each feature point. Anchor-based heads such as YOLOv2–v5 and YOLOv7 predict offsets from these priors, so the anchor set has to be clustered from the target dataset — YOLOv2 used five k-means clusters, later releases nine, three per level. YOLOv6 is anchor-free and uses anchors only as a training aid. Anchor-free heads predict the box directly from the point instead, which removes anchor clustering but shifts scale selection into label assignment.",
+      "related": ["anchor-free", "label-assignment", "stride"]
+    },
+    {
+      "id": "anchor-free",
+      "category": "detection",
+      "term": "Anchor-free",
+      "aliases": ["anchorless", "anchor free detection", "no anchors"],
+      "body": "A head that predicts box edges as distances from each feature point rather than offsets from a prior. Dropping anchors also drops anchor clustering, at the cost of making label assignment responsible for scale selection. YOLOv6, YOLOv8 and every later family covered here are anchor-free; v6 still borrows anchors during training, while v8 and later do not use them at all. Because there is no per-anchor offset to learn, the box branch regresses four distances and the assignment rule decides which points become positives.",
+      "related": ["anchor", "tal", "dfl"]
+    },
+    {
+      "id": "label-assignment",
+      "category": "training",
+      "term": "Assignment",
+      "expansion": "Label assignment",
+      "aliases": ["label assignment", "target assignment", "positive selection"],
+      "body": "The training-time rule that decides which predictions count as positives for a ground-truth box. Anchor-based generations matched by IoU with anchors; anchor-free ones rank candidates with a combined classification and overlap score. Assignment belongs to the loss, so it changes what the model is taught, not just what survives filtering. YOLOv8 and later use Task-Aligned Assignment, and YOLOv10/YOLO26 add a one-to-one branch whose assignment is what makes NMS-free export possible; the rule itself never appears in the exported graph.",
+      "related": ["tal", "anchor", "anchor-free"]
+    },
+    {
+      "id": "tal",
+      "category": "training",
+      "term": "TAL",
+      "expansion": "Task Alignment Learning",
+      "aliases": ["Task Alignment Learning", "task-aligned assignment", "task alignment"],
+      "body": "Scores each candidate by multiplying predicted class confidence with box overlap, then keeps a short top-k list per ground truth (10 by default). Because both branches appear in the metric, classification and localisation agree on which prediction should win. Task Alignment Learning comes from TOOD (Feng et al., 2021); YOLOv8 adopted it with alpha = 0.5 and beta = 6. YOLOv10 keeps TAL for its one-to-many head and uses top-k 1 for the one-to-one head, while YOLO26 pairs TAL with STAL.",
+      "related": ["label-assignment", "iou", "anchor-free"]
+    },
+    {
+      "id": "dfl",
+      "category": "training",
+      "term": "DFL",
+      "expansion": "Distribution Focal Loss",
+      "aliases": ["Distribution Focal Loss", "DFL objective", "box distribution loss"],
+      "body": "Predicts each box edge as a distribution over 16 bins instead of a single number, trains it with cross-entropy against a soft two-bin target, and decodes the expectation. The soft representation tolerates the fuzziness of real object boundaries. YOLOv6 M/L and YOLOv8 through v13 use DFL; YOLO26 removes it and regresses boxes with CIoU plus L1 instead. DFL adds a small head and a decode step, so removing it simplifies both the loss and the export.",
+      "related": ["ciou", "anchor-free", "progloss-stal"]
+    },
+    {
+      "id": "ciou",
+      "category": "training",
+      "term": "CIoU",
+      "expansion": "Complete IoU",
+      "aliases": ["Complete IoU", "complete intersection over union", "CIoU loss"],
+      "body": "An overlap loss extended with centre-distance and aspect-ratio terms, so it still produces a useful gradient when two boxes barely intersect. Plain IoU is flat at zero overlap; DIoU adds the normalised centre distance, and CIoU adds the aspect-ratio consistency term on top. YOLOv4, v5 and v7–v13 use it for box regression; YOLOv6-N uses SIoU and its M/L models use GIoU; YOLO26 keeps CIoU and adds an L1 term. CIoU is therefore common rather than universal.",
+      "related": ["iou", "dfl"]
+    },
+    {
+      "id": "iou",
+      "category": "foundations",
+      "term": "IoU",
+      "expansion": "Intersection over Union",
+      "aliases": ["Intersection over Union", "intersection-over-union", "Jaccard overlap"],
+      "body": "Overlap of two boxes divided by their union: 0..1 and independent of scale, so one threshold works for a bird and a bus. It appears three times in a YOLO pipeline — assignment, suppression and evaluation — each with its own threshold; Ultralytics validation uses 0.7 for v8-style heads, while COCO evaluation sweeps 0.50 to 0.95. It is flat at zero overlap, which is why it is rarely used raw as a regression loss and why GIoU/DIoU/CIoU add penalties. An oriented box needs polygon IoU because the rectangles rotate.",
+      "related": ["ciou", "nms", "map"]
+    },
+    {
+      "id": "nms",
+      "category": "detection",
+      "term": "NMS",
+      "expansion": "Non-Maximum Suppression",
+      "aliases": ["Non-Maximum Suppression", "non-max suppression", "greedy suppression"],
+      "body": "Greedy, class-wise duplicate removal: keep the best-scoring box, delete same-class boxes whose IoU with it exceeds a threshold, repeat. It cannot distinguish two genuinely overlapping objects from one object detected twice, which is why crowded scenes need a higher threshold or a different head. End-to-end heads fold that decision into training and export instead. The playground runs NMS in the worker after decoding, and its max-detections cap bounds the list that survives.",
+      "related": ["iou", "end-to-end-detection"]
+    },
+    {
+      "id": "end-to-end-detection",
+      "category": "detection",
+      "term": "End-to-end detection",
+      "aliases": ["NMS-free detection", "end-to-end detector", "duplicate-free export"],
+      "body": "A model whose exported graph already removes duplicates, so the output is a short list of final boxes rather than thousands of candidates. YOLOv10 and YOLO26 reach this with a one-to-one head trained beside a one-to-many head. This site's decoder recognises the `[1, N, 6]` layout and skips NMS for it, while the bundled YOLO26 preset still exposes the raw `[1, 84, 8400]` one-to-many head and therefore uses browser NMS. The official export fixes the row count (300 for YOLO26), so `max detections` is a property of the graph rather than a slider.",
+      "related": ["nms", "tal", "label-assignment"]
+    },
+    {
+      "id": "letterbox",
+      "category": "foundations",
+      "term": "Letterbox",
+      "aliases": ["letterboxing", "letterbox transform", "letterbox resize"],
+      "body": "Resize an image to fit a square input while preserving its aspect ratio, then pad the leftover area (classically grey #727272). The scale is the smaller of input/width and input/height; the padding is split evenly, so a 1920x1080 frame at 640 px becomes 640x360 content inside 140 px top and bottom bands. After inference, boxes are mapped back through the same scale and offset. Every coordinate this site draws or stores has already been un-letterboxed.",
+      "related": ["stride", "litert-webgpu"]
+    },
+    {
+      "id": "stride",
+      "category": "foundations",
+      "term": "Stride",
+      "aliases": ["output stride", "stride length", "feature stride"],
+      "body": "How many input pixels one cell of a feature map represents. At 640 px, stride 8 gives 80x80 cells, stride 16 gives 40x40 and stride 32 gives 20x20, for 8,400 positions in total. Small objects need the fine stride; a level whose stride badly mismatches an object's size is rarely assigned to it. The neck labels these levels P3, P4 and P5 by stride, and a 1280 px input doubles every side and quadruples the cell count.",
+      "related": ["letterbox", "anchor-free"]
+    },
+    {
+      "id": "panet-fpn",
+      "category": "architecture",
+      "term": "PANet / FPN",
+      "aliases": ["Feature Pyramid Network", "Path Aggregation Network", "FPN", "PANet"],
+      "body": "FPN carries semantics downward from the deepest feature map; PANet adds a bottom-up path that carries localisation detail back up. Most YOLO necks since v4 are PANet variants over strides 8, 16 and 32, and YOLOv8's neck also feeds the same three levels to the head. A diagram with three heads at three scales is a diagram of this idea. The extra path costs little compute but gives the fine level access to deep semantics, which is why it became the default.",
+      "related": ["sppf", "csp"]
+    },
+    {
+      "id": "sppf",
+      "category": "architecture",
+      "term": "SPPF",
+      "expansion": "Spatial Pyramid Pooling — Fast",
+      "aliases": ["Spatial Pyramid Pooling — Fast", "spatial pyramid pooling fast", "SPPF block"],
+      "body": "Serial max-pooling with growing kernel sizes to build a large receptive field cheaply at the deepest feature map. Three 5x5 pools in sequence approximate the parallel 5/9/13 pyramid of SPP with fewer operations and one kernel size. Introduced in YOLOv5 and present in v8, v10, v11 and v26, replacing the slower parallel SPP of v4. It sits between the backbone and the neck, so every neck level benefits from the widened context.",
+      "related": ["panet-fpn", "c2f-c3k2-c2psa"]
+    },
+    {
+      "id": "csp",
+      "category": "architecture",
+      "term": "CSP",
+      "expansion": "Cross Stage Partial Network",
+      "aliases": ["Cross Stage Partial Network", "cross-stage partial", "CSP block"],
+      "body": "A stage design that splits channel groups, processes part of them through bottlenecks, then concatenates and fuses. The point is gradient flow across depth without duplicated gradient information, and the split also cuts the stage's compute. C3, C2f, C3k2 and C2PSA are all CSP variants. YOLOv5's C3 and YOLOv8's C2f differ in how many bottleneck outputs are concatenated, not in the underlying idea.",
+      "related": ["c2f-c3k2-c2psa", "re-parameterisation"]
+    },
+    {
+      "id": "c2f-c3k2-c2psa",
+      "category": "architecture",
+      "term": "C2f / C3k2 / C2PSA",
+      "aliases": ["C2f", "C3k2", "C2PSA", "cross-stage block"],
+      "body": "The cross-stage blocks of the v8-to-v11 era. C2f splits channels and concatenates several bottleneck outputs; C3k2 uses two smaller convolutions with a configurable kernel; C2PSA adds partial self-attention at the deepest level. Treat them as parameter-efficiency edits on the CSP idea, not as changes to the detector. YOLO11 pairs C3k2 in the backbone with C2PSA at the deepest stage, while v8 uses C2f throughout, so the head and assignment stay familiar.",
+      "related": ["csp", "area-attention", "sppf"]
+    },
+    {
+      "id": "map",
+      "category": "evaluation",
+      "term": "mAP",
+      "expansion": "mean Average Precision",
+      "aliases": ["mean Average Precision", "mAP@50-95", "COCO mAP"],
+      "body": "The area under a class's precision-recall curve, averaged over classes. COCO's headline number, mAP@50-95, averages AP over IoU thresholds from 0.50 to 0.95 in steps of 0.05; AP50 is the single-threshold 0.50 figure and AP75 the strict one. The 640 px input in this site's tables is Ultralytics' evaluation setting, not part of COCO's protocol. Loose thresholds hide box-regression problems; tight ones expose them, so compare mAP@50-95 only at the same input size and protocol.",
+      "related": ["iou", "nms"]
+    },
+    {
+      "id": "ema",
+      "category": "training",
+      "term": "EMA",
+      "expansion": "Exponential Moving Average",
+      "aliases": ["Exponential Moving Average", "weight averaging", "EMA shadow weights"],
+      "body": "Keeps a shadow copy of the weights as a moving average of training steps and evaluates that copy. Averaged weights are smoother, so validation and the saved checkpoint depend less on the final batch. A standard part of the YOLOv5-era training recipe, and still the reason a fine-tune's best checkpoint can differ from its last. EMA costs one extra copy of the parameters, not a second forward pass.",
+      "related": ["musgd", "map"]
+    },
+    {
+      "id": "mosaic",
+      "category": "training",
+      "term": "Mosaic",
+      "aliases": ["mosaic augmentation", "four-image mosaic", "mosaic tiling"],
+      "body": "An augmentation that tiles four images into one training sample, multiplying scene diversity per batch and forcing the model to handle partial objects and unusual object counts. Combined with HSV jitter and copy-paste in the v5 recipe, and usually disabled for the final epochs so the model sees undistorted images before validation. It changes object scale and context as well as appearance, which is why it helps small-object recall. The cost is that a mosaic batch no longer resembles a single camera frame.",
+      "related": ["letterbox", "data-augmentation"]
+    },
+    {
+      "id": "re-parameterisation",
+      "category": "architecture",
+      "term": "Re-parameterisation",
+      "aliases": ["reparameterization", "reparameterisation", "structural re-parameterisation"],
+      "body": "Training a block with parallel branches and folding them algebraically into one convolution for inference. The extra branches improve gradients during training; the deployed graph pays for a single kernel. Central to YOLOv6 and used by YOLOv7's planned re-parameterised convolutions, and YOLO26 folds batch normalisation into the export. The fold is exact only for linear operations, so activation placement decides what can be merged.",
+      "related": ["csp", "c2f-c3k2-c2psa"]
+    },
+    {
+      "id": "pgi-gelan",
+      "category": "architecture",
+      "term": "PGI / GELAN",
+      "aliases": ["Programmable Gradient Information", "Generalized Efficient Layer Aggregation Network", "GELAN"],
+      "body": "YOLOv9's two contributions. Programmable Gradient Information keeps the inference branch untouched while an auxiliary reversible branch gives the loss a cleaner path; GELAN composes CSP and ELAN aggregation into a searchable backbone and neck family. Neither changes the head: v9 still trains one-to-many and runs NMS. The auxiliary branch is training-only, so the exported graph contains the same inference path as a plain CSP network.",
+      "related": ["csp", "hyperace"]
+    },
+    {
+      "id": "area-attention",
+      "category": "architecture",
+      "term": "Area attention",
+      "aliases": ["area attention mechanism", "region attention", "strip attention"],
+      "body": "Attention computed inside l regions of a feature map instead of across all positions, dividing the quadratic cost by the region count; nothing crosses a region boundary. YOLOv12 splits the map into four horizontal or vertical strips and attends inside each strip, so the cost is still quadratic but about 4x cheaper. Paired with R-ELAN, it keeps stacked attention trainable. The restriction is deliberate: strips preserve locality, and the surrounding convolutions carry information between them.",
+      "related": ["c2f-c3k2-c2psa", "hyperace"]
+    },
+    {
+      "id": "hyperace",
+      "category": "architecture",
+      "term": "HyperACE",
+      "expansion": "Hypergraph-based Adaptive Correlation Enhancement",
+      "aliases": ["Hypergraph-based Adaptive Correlation Enhancement", "hypergraph attention", "HyperACE module"],
+      "body": "YOLOv13's module that treats positions as hypergraph vertices and connects many of them through learnable hyperedges, capturing correlations that pairwise attention needs several layers to express. Its output is distributed across backbone, neck and head by FullPAD. The hyperedges are learned rather than fixed, so the module can model group interactions without a dense all-pairs map. Like any attention block it adds parameters and latency, which is why v13 reports gains at matched depth rather than free compute.",
+      "related": ["area-attention", "pgi-gelan"]
+    },
+    {
+      "id": "musgd",
+      "category": "training",
+      "term": "MuSGD",
+      "aliases": ["Muon SGD", "MuSGD optimiser", "SGD-Muon hybrid"],
+      "body": "YOLO26's optimiser, a hybrid of SGD and Muon. It is training-side only: nothing about it appears in the exported graph. Ultralytics' auto mode selects it for runs longer than 10,000 iterations and uses AdamW below that threshold, so a short fine-tune and a long pretraining run do not share an optimiser. The name describes the update rule, not a new architecture, and no accuracy claim follows from the optimiser alone.",
+      "related": ["ema", "progloss-stal"]
+    },
+    {
+      "id": "progloss-stal",
+      "category": "training",
+      "term": "ProgLoss / STAL",
+      "aliases": ["Progressive Loss", "Small-Target-Aware Label Assignment", "ProgLoss", "STAL"],
+      "body": "YOLO26's training recipe. ProgLoss rebalances the loss terms progressively as training proceeds; STAL is small-target-aware label assignment, raising the value of candidates covering small objects where one-to-many supervision is thinnest. Both compensate for the weaker signal of a single one-to-one head. They are training-only: the exported graph contains the learned weights, not the assignment rule or the loss weights, and STAL uses a reference size of 16 in the task-aligned assignment.",
+      "related": ["label-assignment", "musgd", "dfl"]
+    },
+    {
+      "id": "litert-webgpu",
+      "category": "runtime",
+      "term": "LiteRT / WebGPU",
+      "aliases": ["LiteRT", "WebGPU", "LiteRT runtime", "WebGPU backend"],
+      "body": "LiteRT is the runtime that executes the `.tflite` graphs this app ships and compiles; WebGPU is the browser API it delegates kernels to, with a WebAssembly (XNNPACK) build as the fallback. Both run inside a worker, one compiled model at a time, from static files on the same host. WebGPU can be partially accelerated, so the worker reports full acceleration only when the whole graph was delegated. Neither path sends an image or a model anywhere: the files and the bytes stay on the device.",
+      "related": ["letterbox", "end-to-end-detection"]
+    },
+    {
+      "id": "aspect-ratio",
+      "category": "foundations",
+      "term": "Aspect ratio",
+      "aliases": ["aspect ratios", "width-height ratio", "w/h", "box shape"],
+      "body": "Aspect ratio is width divided by height, and it is the property letterboxing protects: stretching a 16:9 frame into a 640×640 square changes every object's shape, while uniform scaling plus padding preserves it. Anchor-based generations clustered their priors by box shape, so a dataset of tall, thin objects needs different anchors from one full of wide vehicles. Aspect ratio also appears as a validity check — Ultralytics' loader rejects boxes above 20:1 — and as the extra term in CIoU's penalty.",
+      "related": ["letterbox", "anchor", "bounding-box", "ciou", "normalised-coordinates"]
+    },
+    {
+      "id": "bounding-box",
+      "category": "foundations",
+      "term": "Bounding box",
+      "aliases": ["bbox", "detection box", "box", "rectangle"],
+      "body": "A bounding box is the rectangle a detector returns for one object, paired with a class index and a confidence score; the rectangle alone says where, not what. Labels store one box per row, usually as a normalised centre and size, and those four values describe the same rectangle that box regression predicts and IoU compares. An axis-aligned box cannot tightly enclose a rotated ship or a diagonal crack, which is why oriented bounding boxes add an angle or four corners.",
+      "related": ["box-encoding", "confidence-score", "iou", "ground-truth", "normalised-coordinates"]
+    },
+    {
+      "id": "box-encoding",
+      "category": "foundations",
+      "term": "Box encoding",
+      "aliases": ["box format", "xyxy", "cxcywh", "coordinate convention", "corner vs centre"],
+      "body": "The two common box encodings are corners `x1, y1, x2, y2` and centre-and-size `cx, cy, w, h`, related by `cx = (x1 + x2) / 2` and `x1 = cx - w/2`, and likewise for y. Models predict the centre form, directly or as four edge distances that decode into it, because a positive width and height behave better than two independent edges; IoU, clipping and rendering want corners. The decoder converts each predicted centre-form box into corners before NMS, and an end-to-end head skips that step because its rows already carry `x1, y1, x2, y2, score, class`.",
+      "related": ["bounding-box", "normalised-coordinates", "pixel-coordinates", "box-regression"]
+    },
+    {
+      "id": "box-regression",
+      "category": "foundations",
+      "term": "Box regression",
+      "aliases": ["bbox regression", "localisation", "localization", "box head"],
+      "body": "Box regression is the branch that predicts a box's four geometry values, separate from the classification branch that names it. Anchor-free heads regress distances from a feature point to the left, top, right and bottom edges (YOLOv8), or the box edges directly without a distribution (YOLO26); an IoU-based loss compares the result with the target, and DFL shapes a per-edge distribution in v8 through v13. Splitting regression from classification in a decoupled head lets one branch learn boundaries and the other learn semantics.",
+      "related": ["box-encoding", "dfl", "ciou", "decoupled-head", "anchor-free"]
+    },
+    {
+      "id": "channel",
+      "category": "foundations",
+      "term": "Channel",
+      "aliases": ["channels", "channel axis", "feature channel", "channel dimension"],
+      "body": "A channel is one plane of values sharing a spatial grid: an RGB image has three, and a detection head has one per box coordinate and one per class, so 80 COCO classes give `4 + 80 = 84`. An objectness-era detection head inserts a fifth box-adjacent channel for `85`, while task heads append their own data: pose packs a person score plus 17 keypoints × 3 values into 56 channels, and instance segmentation appends 32 mask coefficients to reach 116 for an 80-class COCO detector. The channel count is therefore the quickest clue to which head produced a tensor.",
+      "related": ["tensor-layout", "feature-map", "detection-head", "output-contract"]
+    },
+    {
+      "id": "feature-map",
+      "category": "foundations",
+      "term": "Feature map",
+      "aliases": ["feature maps", "activation map", "feature grid", "feature level"],
+      "body": "A feature map is the `H × W × C` activation grid a stage produces after downsampling; at a 640 px input, strides 8, 16 and 32 give 80×80, 40×40 and 20×20 maps, each cell covering that many input pixels. Deeper maps are smaller but carry more channels and a larger receptive field, which is why detectors predict small objects on the fine map and large objects on the coarse map. Attention placement follows that arithmetic: C2PSA sits on the smallest map, where a 400-position attention matrix fits, while area attention splits a larger map into strips.",
+      "related": ["stride", "channel", "grid-cell", "multi-scale-detection", "self-attention"]
+    },
+    {
+      "id": "grid-cell",
+      "category": "foundations",
+      "term": "Grid cell",
+      "aliases": ["grid position", "prediction cell", "grid", "grid unit"],
+      "body": "A grid cell is one position on a feature map, covering a `stride × stride` patch of the input; at 640 px, stride-8 cells cover 8 px each and the three levels contribute 80×80 + 40×40 + 20×20 = 8,400 positions. An anchor-based head attaches several priors to each cell and predicts offsets from them, while an anchor-free head predicts four distances from the cell's feature point; either way, assignment decides which cell owns a ground-truth box. YOLOv1's 7×7 grid gave every cell 64 px at a 448 px input, which is why it struggled with small objects.",
+      "related": ["feature-map", "stride", "anchor", "anchor-free", "multi-scale-detection"]
+    },
+    {
+      "id": "input-normalisation",
+      "category": "foundations",
+      "term": "Input normalisation",
+      "aliases": ["normalisation", "normalization", "mean/std normalisation", "pixel scaling", "/255 scaling"],
+      "body": "Input normalisation maps stored pixel bytes into the numeric range a network was trained on: the worker divides every channel by 255 to produce [0, 1] floats, and some models then subtract a per-channel mean and divide by a standard deviation. The recipe is part of the model contract: getting it wrong rarely crashes, but scores sit consistently lower, which is harder to diagnose than a failure. The bundled graphs expect 0..1, channels-first data built from the letterboxed canvas, which is why preprocessing, layout and normalisation are tested together.",
+      "related": ["channel", "tensor-layout", "numeric-precision", "letterbox"]
+    },
+    {
+      "id": "input-resolution",
+      "category": "foundations",
+      "term": "Input resolution",
+      "aliases": ["input size", "network input", "image size", "resolution"],
+      "body": "Input resolution is the square side length a detector runs at — 640 px for most families here — and the feature-map sizes, candidate count and compute all derive from it. Training and inference should use one value, because the exported graph has a fixed square input and a head trained at one cell-to-pixel mapping does not transfer; the letterbox scale is computed from it. Earlier generations used other sizes: YOLOv1 at 448 px, YOLOv2 at 416 px, and YOLOv7's large variants at 1280 px, so compare a published mAP only when its input size is stated.",
+      "related": ["letterbox", "stride", "feature-map", "grid-cell", "aspect-ratio"]
+    },
+    {
+      "id": "normalised-coordinates",
+      "category": "foundations",
+      "term": "Normalised coordinates",
+      "aliases": ["normalized coordinates", "normalised boxes", "normalized boxes", "0-1 coordinates"],
+      "body": "Normalised coordinates divide a box's centre and size by the image width and height, so `cx, cy, w, h` land in 0..1 and survive resizing. YOLO label files store this form, which lets a 4032 px photo and a 640 px thumbnail share one dataset; drawing or exporting to pixel space multiplies the values back by the image dimensions. The convention no longer describes the source image inside a letterboxed tensor, because padding shifts the origin — a decoder maps predictions back to source pixels, and a pipeline must never persist letterbox coordinates.",
+      "related": ["pixel-coordinates", "letterbox", "box-encoding", "aspect-ratio"]
+    },
+    {
+      "id": "pixel-coordinates",
+      "category": "foundations",
+      "term": "Pixel coordinates",
+      "aliases": ["image pixels", "pixel space", "source pixels", "pixel units"],
+      "body": "Pixel coordinates measure a box on the source image's own grid, with the origin at the top-left corner and x growing right while y grows down; they may be fractional, but their unit is one source-image pixel. The decoder reaches this space by removing the letterbox padding, dividing by the scale and clamping to the source width and height before a detection reaches the UI. The playground overlay then projects those source pixels into the canvas rectangle that contains the frame, so it never handles letterbox coordinates itself.",
+      "related": ["normalised-coordinates", "letterbox", "bounding-box", "box-encoding"]
+    },
+    {
+      "id": "tensor-layout",
+      "category": "foundations",
+      "term": "Tensor layout",
+      "aliases": ["NCHW", "NHWC", "channels-first", "channels-last", "memory layout"],
+      "body": "Tensor layout is the address scheme that turns a flat buffer into a multi-dimensional array: `[1, 3, 640, 640]` is channels-first (NCHW), each colour plane contiguous, while `[1, 640, 640, 3]` is channels-last (NHWC), one pixel's values adjacent. The numbers are identical but their addresses are not, so the wrong layout yields plausible boxes and scores that mean nothing. The decoder identifies the output axis from `4 + C` (or `5 + C` with objectness), and the inference worker writes planar float32 data because the bundled graphs are channels-first.",
+      "related": ["channel", "feature-map", "input-normalisation", "decoder", "output-contract"]
+    },
+    {
+      "id": "activation-function",
+      "category": "architecture",
+      "term": "Activation function",
+      "aliases": ["activation", "nonlinearity", "Leaky ReLU", "SiLU", "Mish"],
+      "body": "An activation function is the non-linearity after a convolution; it decides how much gradient a negative pre-activation receives. Leaky ReLU keeps a small slope (0.1 in v1–v3) instead of zeroing negatives; Mish is a smooth non-monotonic curve in v4's backbone and neck; SiLU, x·sigmoid(x), became the default from v5 to v13 and v26. It shapes gradient flow in deep stacks and interacts with quantisation. v6 keeps ReLU in its re-parameterised backbone but uses SiLU in neck and head; v12 uses SiLU in convolutions and softmax in area attention.",
+      "related": ["convolution", "batch-normalisation", "residual-connection", "quantisation"]
+    },
+    {
+      "id": "backbone",
+      "category": "architecture",
+      "term": "Backbone",
+      "aliases": ["backbone network", "feature extractor", "trunk", "body"],
+      "body": "A backbone is the stack of convolutional stages that turns an input image into the feature maps the detector reads. Downsampling halves resolution and widens channels, leaving stride 8/16/32 maps at 640 px; the deepest map carries the most semantic context, the shallowest the finest detail. Depth and width drive much of the parameter count and latency, and the neck can only fuse what it exposes. v3's Darknet-53 stacks 53 convolutional layers with residual shortcuts, v4 and v5 use CSPDarknet53, and v9's GELAN and v13's DS-C3k2 stages keep the same role.",
+      "related": ["convolution", "residual-connection", "neck", "feature-map", "csp"]
+    },
+    {
+      "id": "batch-normalisation",
+      "category": "architecture",
+      "term": "Batch normalisation",
+      "aliases": ["batch norm", "BN", "BatchNorm", "batch normalization"],
+      "body": "Batch normalisation standardises each channel with the mini-batch's mean and variance, then applies a learned scale and shift; inference uses running statistics. It stabilises activation scales through a deep stack, allowing a larger learning rate and less sensitivity to initialisation. YOLOv2 placed it after every convolution and dropped dropout, v4 used CmBN over a mini-batch window, and v5 onward keeps it in conv stacks. v6 folds it in its RepBlocks, and v26 folds it at export, so folded layers cost nothing at inference.",
+      "related": ["activation-function", "convolution", "re-parameterisation", "warm-up", "residual-connection"]
+    },
+    {
+      "id": "bottleneck",
+      "category": "architecture",
+      "term": "Bottleneck",
+      "aliases": ["bottleneck block", "residual bottleneck", "squeeze-expand block", "bottleneck layer"],
+      "body": "A bottleneck block squeezes channels with a 1x1 convolution, runs the spatial convolution at reduced width, then expands with another 1x1; a residual add often follows. Halving the inner width of a 3x3 convolution cuts its 9c² multiply-adds by four, while the outer 1x1 layers restore capacity. Darknet-53's residual unit has this shape, v5's C3 and v8's C2f run bottlenecks inside CSP splits, and v10's CIB inverts the order: expand, depthwise 3x3, project. C3k2 mixes plain bottlenecks with C3k units.",
+      "related": ["convolution", "csp", "c2f-c3k2-c2psa", "residual-connection", "backbone"]
+    },
+    {
+      "id": "convolution",
+      "category": "architecture",
+      "term": "Convolution",
+      "aliases": ["conv", "kernel", "filter", "convolutional layer", "3x3 convolution"],
+      "body": "A convolution slides a small learned kernel over the input and shares weights across positions; locality and weight sharing make image models data-efficient. Each filter produces one output channel, stride sets kernel movement, and padding sets output size, so a 3x3 stride-2 convolution mixes channels and halves the map. Stacking small kernels reaches a span more cheaply than one large kernel, while a 1x1 convolution mixes channels without looking at neighbours. YOLO backbones are such stacks, from v1's 1x1/3x3 layers to v11's C3k2 and v13's DS-C3k2.",
+      "related": ["bottleneck", "receptive-field", "batch-normalisation", "activation-function", "stride"]
+    },
+    {
+      "id": "decoupled-head",
+      "category": "architecture",
+      "term": "Decoupled head",
+      "aliases": [
+        "decoupled detection head",
+        "split head",
+        "separate branches",
+        "classification and regression branches"
+      ],
+      "body": "A decoupled head splits predictions into classification and box-regression branches instead of one convolution emitting every channel. The tasks prefer different features — position invariance for classification, precise position for regression — and a shared trunk forces a compromise that surfaces as jittery edges or unstable scores. Each branch keeps its own small convolutions and writes only its channels, costing a few layers. YOLOv6, v8, v10, v11, v12 and v26 use decoupled heads, while v1 to v5 used a coupled one.",
+      "related": ["detection-head", "box-regression", "one-to-many-head", "anchor-free"]
+    },
+    {
+      "id": "detection-head",
+      "category": "architecture",
+      "term": "Detection head",
+      "aliases": ["head", "prediction head", "detection layer", "output head"],
+      "body": "The detection head turns each feature map into predictions: four box coordinates and a class score per candidate, plus objectness in anchor-based families. It is replicated per stride — 80x80, 40x40 and 20x20 cells at 640 px — and decoders flatten and concatenate the outputs. The head fixes the output contract: `4 + C` channels in YOLOv8, a one-to-many plus one-to-one pair in YOLOv10 and YOLO26. Every family from v3 onward predicts at three levels; YOLO26's end-to-end export is deduplicated, while this site's preset keeps the raw head.",
+      "related": ["decoupled-head", "anchor-free", "objectness", "box-regression", "multi-scale-detection"]
+    },
+    {
+      "id": "multi-scale-detection",
+      "category": "architecture",
+      "term": "Multi-scale detection",
+      "aliases": ["multi-scale prediction", "feature pyramid detection", "three scales", "multi-level detection"],
+      "body": "Multi-scale detection predicts on feature maps of different strides, so small objects land on the fine stride and large ones on the coarse. At 640 px the levels are 80x80, 40x40 and 20x20 for strides 8, 16 and 32; each has its own head, and assignment decides which level owns a ground-truth box. A stride-8 unit sees little context but localises precisely, while a stride-32 unit sees more but localises loosely, so one map cannot serve both a bird and a bus. YOLOv1 used one 7x7 grid; v3 introduced the three levels that every later family keeps.",
+      "related": ["stride", "panet-fpn", "feature-map", "detection-head", "anchor-free"]
+    },
+    {
+      "id": "neck",
+      "category": "architecture",
+      "term": "Neck",
+      "aliases": ["neck network", "feature fusion", "multi-scale neck"],
+      "body": "The neck sits between backbone and heads and fuses several depths into the levels the heads read. FPN upsamples coarse maps and combines them with finer ones to pass semantics downward; PANet adds a bottom-up path that carries localisation detail back to the coarse levels. At 640 px the outputs are P3, P4 and P5 at strides 8, 16 and 32. YOLOv3 used an FPN-style path, v4 adopted PANet and v5 kept it, and later families keep a PAN variant with new blocks: C3k2 fusion in v11 and v26, SPPF and C2PSA at the junction in v11, FullPAD tunnels in v13.",
+      "related": ["panet-fpn", "multi-scale-detection", "sppf", "backbone", "feature-map"]
+    },
+    {
+      "id": "receptive-field",
+      "category": "architecture",
+      "term": "Receptive field",
+      "aliases": ["RF", "effective receptive field", "theoretical receptive field", "context window"],
+      "body": "A unit's receptive field is the input region that can change its output. It grows with kernel size, stride and depth: two 3x3 convolutions span 5x5 with fewer weights than one 5x5, and stride 32 covers more input than stride 8. The effective field is usually smaller than the theoretical one, so arithmetic alone does not tell you what it sees. SPPF adds a span of 13 with three serial 5x5 max-pools and no parameters, while v11's C2PSA and v12's area attention mix across positions; matching field to object size is why detection uses three levels.",
+      "related": ["convolution", "sppf", "self-attention", "stride", "multi-scale-detection"]
+    },
+    {
+      "id": "residual-connection",
+      "category": "architecture",
+      "term": "Residual connection",
+      "aliases": ["skip connection", "shortcut connection", "residual path", "identity shortcut"],
+      "body": "A residual connection adds a block's input to its output, so the block learns a correction and gradients get an identity path through the network. A 1x1 convolution, sometimes with stride, matches shapes before the addition. The shortcut makes very deep stacks trainable: Darknet-53 in v3 repeats a 1x1 squeeze, a 3x3 expand and an add, and v4 and v5 keep residual paths inside CSP split branches. v12 wraps each attention path in a residual and adds block-level shortcuts with layer scaling in R-ELAN, because attention-heavy stacks are harder to optimise.",
+      "related": ["convolution", "bottleneck", "backbone", "self-attention", "batch-normalisation"]
+    },
+    {
+      "id": "self-attention",
+      "category": "architecture",
+      "term": "Self-attention",
+      "aliases": ["attention", "multi-head self-attention", "MHSA", "scaled dot-product attention", "query key value"],
+      "body": "Self-attention projects each position into query, key and value, scores every query against every key, applies softmax and returns a weighted sum of values. One layer connects all positions, capturing long-range context a 3x3 convolution needs many stages to reach, but the score matrix grows with the square of the position count. Multi-head attention splits channels into parallel heads. YOLOv10's PSA attends over part of the channels, v11's C2PSA runs at the 20x20 deepest map where 400 positions keep the matrix small, and v12 uses four strips.",
+      "related": ["area-attention", "c2f-c3k2-c2psa", "receptive-field", "convolution", "hyperace"]
+    },
+    {
+      "id": "confidence-score",
+      "category": "detection",
+      "term": "Confidence score",
+      "aliases": ["confidence", "detection score", "box score", "cls score"],
+      "body": "The score on one candidate box, used to rank candidates for thresholding, NMS and average precision. In a v5-style head it is objectness times class probability. The anchor-free v8 head emits only 4 + C channels and has no objectness branch: its class score is the confidence, and the decoder's internal objectness fill of 1 is a fallback, not a prediction. It ranks candidates rather than calibrating them: a 0.9 box is not right nine times in ten. Thresholding, NMS and AP all read that same number, so it must match the head's channel layout.",
+      "related": ["confidence-threshold", "objectness", "iou", "nms", "precision-recall-curve"]
+    },
+    {
+      "id": "confidence-threshold",
+      "category": "detection",
+      "term": "Confidence threshold",
+      "aliases": ["conf", "conf threshold", "score threshold", "confidence cut-off"],
+      "body": "The score a candidate must reach to survive decoding; anything below it is discarded before NMS runs. It is the detector's operating knob: raising it trades recall for precision without touching a weight, which is why an mAP claim without its threshold is half a comparison. Average precision itself sweeps the threshold down to zero to trace the whole curve. The playground exposes it as `Conf`, 0.05 to 0.95 and 0.25 by default — a viewing choice rather than a model property, since security work leans low and demo video high.",
+      "related": ["confidence-score", "precision-recall-curve", "nms", "iou-threshold", "max-detections"]
+    },
+    {
+      "id": "decoder",
+      "category": "detection",
+      "term": "Decoder",
+      "aliases": ["output decoder", "tensor decoder", "decode function", "head decoder"],
+      "body": "The pure function that turns a raw tensor into pixel boxes: it classifies the layout from dimensions and channel count (`4 + C` anchor-free, `4 + 1 + C` with objectness, `[1, N, 6]` end-to-end), reads box and class channels, thresholds, un-letterboxes candidates to source pixels and suppresses same-class duplicates; end-to-end rows need no suppression. Each preset declares its decoder (`yolov5`, `yolov8`, `end2end`) and the zoo card names it, because the same numbers mean different things under different contracts. An unsupported shape throws.",
+      "related": ["tensor-layout", "post-processing", "nms", "letterbox", "end-to-end-detection"]
+    },
+    {
+      "id": "dense-prediction",
+      "category": "detection",
+      "term": "Dense prediction",
+      "aliases": ["dense output", "per-point prediction", "dense candidate grid", "dense prediction map"],
+      "body": "Predicting at every feature point instead of proposing a few regions first, so one forward pass yields thousands of candidates — 8400 at 640 px — for an image that may hold three objects. The density is deliberate on the training side: many positives per ground truth give the classification branch a usable gradient. It is also why the raw output is not a detection list and why thresholding and NMS exist. YOLOv8 and later heads are dense and anchor-free; a two-stage detector's proposals are the alternative this design removed.",
+      "related": ["feature-point", "one-to-many-head", "nms", "anchor-free", "post-processing"]
+    },
+    {
+      "id": "feature-point",
+      "category": "detection",
+      "term": "Feature point",
+      "aliases": ["anchor point", "grid point", "feature location", "point on the feature map"],
+      "body": "One position on a feature map that emits a prediction; at 640 px the strides 8, 16 and 32 give 80x80, 40x40 and 20x20 of them, 8400 in total. An anchor-free head predicts four distances from that point to the box edges, while an anchor-based head hangs several priors off the same point. The count is fixed by the input size and the strides, not by the scene, so a crowded street and an empty wall produce the same tensor shape. In the anchor era three priors per point tripled that to 25,200 candidates.",
+      "related": ["grid-cell", "stride", "anchor-free", "dense-prediction", "feature-map"]
+    },
+    {
+      "id": "iou-threshold",
+      "category": "detection",
+      "term": "IoU threshold",
+      "expansion": "Intersection over Union threshold",
+      "aliases": ["NMS IoU", "IoU cut-off", "iou_thres", "overlap threshold"],
+      "body": "The overlap at which greedy NMS deletes a same-class box that overlaps an already accepted one. The test is `>=`, so the value is inclusive, and it is a different number from the evaluation IoU that decides whether a detection counts as correct. Raise it and neighbouring objects both survive; lower it and a crowded scene collapses into one box per object. The playground defaults to 0.45, Ultralytics' validation uses 0.7 for v8-style heads, and an end-to-end graph ignores the slider.",
+      "related": ["nms", "iou", "confidence-threshold", "max-detections", "one-to-many-head"]
+    },
+    {
+      "id": "max-detections",
+      "category": "detection",
+      "term": "Max detections",
+      "aliases": ["maxDet", "max det", "detection cap", "max boxes"],
+      "body": "A cap on how many boxes the decoder returns, applied after suppression so the survivors are the highest-scoring ones. The shared `nms` helper defaults to 300, keeps at most that many per class while scanning, then sorts and slices the merged list to the same number; an end-to-end `[1, N, 6]` output is merely sorted and sliced because it is already deduplicated. The playground slider runs from 1 to 300 and the official YOLO26 export is fixed at 300 rows, so a frame with more objects loses the excess.",
+      "related": ["nms", "post-processing", "confidence-threshold", "decoder", "end-to-end-detection"]
+    },
+    {
+      "id": "objectness",
+      "category": "detection",
+      "term": "Objectness",
+      "aliases": ["obj", "objectness score", "objectness channel", "object presence score"],
+      "body": "A scalar the v5-era head predicts beside the box and the class scores, trained with binary cross-entropy as a separate term. Confidence is that scalar multiplied by the class probability, so the head answers \"is anything here\" before \"what is it\". The signature is `4 + 1 + C` channels per candidate; the anchor-free v8 head drops the branch to `4 + C`, and the decoder infers its absence by comparing the channel count against the label count. YOLOv2–v5 and v7 keep it; YOLOv6 and heads from v8 on do not.",
+      "related": ["confidence-score", "one-to-many-head", "anchor-free", "binary-cross-entropy"]
+    },
+    {
+      "id": "one-to-many-head",
+      "category": "detection",
+      "term": "One-to-many head",
+      "aliases": ["o2m head", "one-to-many", "dense head", "one-to-many branch"],
+      "body": "A detection head trained so that several feature points become positive for the same ground truth, which densifies the gradient and stabilises training. It is what emits `[1, 84, 8400]` at 640 px, and it needs NMS because its raw output is a candidate list rather than a result. YOLOv9 ships one alone; YOLOv10 and YOLO26 train one beside a one-to-one head and export the deduplicated sibling, while the bundled yolo26n preset stays on this head.",
+      "related": ["one-to-one-head", "nms", "tal", "dense-prediction", "top-k-selection"]
+    },
+    {
+      "id": "one-to-one-head",
+      "category": "detection",
+      "term": "One-to-one head",
+      "aliases": ["o2o head", "one-to-one", "NMS-free head", "deduplicated head"],
+      "body": "A head trained to emit one positive per ground truth, so its output is already deduplicated and needs no NMS. YOLOv10 assigns both heads with the same matching metric and scales the one-to-one exponents by r = 1; YOLO26 keeps a top-k of 7 candidates and filters them to a single survivor per object, returning at most 300 rows of `x1, y1, x2, y2, score, class`. Its supervision is weaker than one-to-many, so the auxiliary head stays in the recipe and ProgLoss/STAL compensate.",
+      "related": ["one-to-many-head", "end-to-end-detection", "tal", "nms", "top-k-selection"]
+    },
+    {
+      "id": "post-processing",
+      "category": "detection",
+      "term": "Post-processing",
+      "aliases": ["postprocessing", "post-process", "decode pipeline", "NMS pipeline"],
+      "body": "Everything between the raw tensor and a drawable box: decode the layout, drop candidates under the confidence threshold, undo the letterbox transform so boxes are in source pixels, suppress same-class duplicates at the IoU threshold, then cap the list at max detections. The order matters — thresholding first shrinks the input to suppression, and the cap goes last so the survivors are the best-scoring. The inference worker runs this sequence as pure functions, and an end-to-end graph skips the suppression step because it is already deduplicated.",
+      "related": ["decoder", "nms", "confidence-threshold", "max-detections", "letterbox"]
+    },
+    {
+      "id": "top-k-selection",
+      "category": "detection",
+      "term": "Top-k selection",
+      "aliases": ["top-k", "topk", "shortlist", "top-k shortlist"],
+      "body": "Keeping the k highest-ranked candidates from a list and discarding the rest, used wherever a rule needs a bounded shortlist. TAL ranks candidates per ground truth by score times overlap and keeps a top-k of 10 in the Ultralytics default, so one object cannot claim hundreds of positives. YOLO26 applies the idea twice: top-k 10 for the one-to-many head, then top-k 7 narrowed to a single survivor for the one-to-one head. In assignment it is a training-time choice; NMS is the inference-time counterpart.",
+      "related": ["tal", "one-to-one-head", "one-to-many-head", "nms", "label-assignment"]
+    },
+    {
+      "id": "adamw",
+      "category": "training",
+      "term": "AdamW",
+      "expansion": "Adam with decoupled weight decay",
+      "aliases": ["adam w", "Adam with decoupled weight decay", "decoupled weight decay"],
+      "body": "AdamW is Adam with decoupled weight decay: the adaptive per-weight gradient scaling stays, but decay is applied directly to the weights instead of being folded into the gradient. That matters because Adam's denominator would otherwise rescale the penalty per weight, so decay no longer means what it means under SGD. AdamW keeps two moment buffers per weight, roughly doubling optimiser state, and is forgiving of a badly chosen initial rate — which is why Ultralytics' auto mode gives runs of 10,000 iterations or fewer AdamW and longer runs MuSGD.",
+      "related": ["weight-decay", "optimizer", "musgd", "learning-rate"]
+    },
+    {
+      "id": "atss",
+      "category": "training",
+      "term": "ATSS",
+      "expansion": "Adaptive Training Sample Selection",
+      "aliases": ["adaptive training sample selection", "adaptive sampling", "ATSS assigner", "adaptive assigner"],
+      "body": "ATSS picks positive samples per ground-truth box without a fixed IoU threshold. On each pyramid level it takes the k anchors closest by centre distance to the box, computes the mean and standard deviation of their IoUs, and uses mean + std as that level's threshold; a centre-in-box check removes the rest. Because the threshold adapts to the object, every level contributes a similar number of positives regardless of scale, unlike a single global IoU cut. YOLOv6 uses ATSS to warm up assignment for the first epochs, then switches to TAL.",
+      "related": ["label-assignment", "tal", "anchor", "feature-point"]
+    },
+    {
+      "id": "batch-size",
+      "category": "training",
+      "term": "Batch size",
+      "aliases": ["batch", "batchsize", "mini-batch", "batch dimension"],
+      "body": "Batch size is how many images each step's gradient averages over. A larger batch gives a less noisy gradient and better hardware utilisation but needs more memory, and it changes what the same learning rate means: twice the batch averages twice the signal, so the update no longer behaves like the smaller-batch run. It also sets the epoch length, since an epoch is the image count divided by the batch. The graphs exported for the browser are batch 1, so a deployment measurement is single-image latency rather than a throughput figure.",
+      "related": ["step", "epoch", "learning-rate", "batch-normalisation"]
+    },
+    {
+      "id": "binary-cross-entropy",
+      "category": "training",
+      "term": "Binary cross-entropy",
+      "aliases": ["BCE", "binary CE", "log loss", "cross entropy"],
+      "body": "Binary cross-entropy scores each class output as an independent yes/no question, summing -[y log p + (1-y) log(1-p)] over the classes. YOLO heads apply it per class rather than through a softmax, so a box can carry several labels and YOLOv3 onward can use independent logistic classifiers. YOLOv3–v5 and v7 train objectness and class logits with it; YOLOv8 has no objectness branch, so the same BCE class score is also the confidence used for filtering. YOLO26 keeps BCE classification while removing DFL.",
+      "related": ["loss", "objectness", "confidence-score", "class-imbalance"]
+    },
+    {
+      "id": "checkpoint",
+      "category": "training",
+      "term": "Checkpoint",
+      "aliases": ["ckpt", "check point", "weights file", "best.pt"],
+      "body": "A checkpoint is a run's saved state: weights plus, ideally, the class list, input size, learning rate, augmentation and metrics that produced them. Training writes several kinds — latest, best-so-far by validation score, and optionally every N epochs — because the best model may be epoch 14 rather than the last. Without its configuration a checkpoint cannot be reproduced, and without a defined \"best\" the selection quietly becomes hindsight. The zoo's compile-from-.pt lane reads a checkpoint, making it the hand-off between training and deployment.",
+      "related": ["epoch", "early-stopping", "overfitting", "fine-tuning"]
+    },
+    {
+      "id": "data-augmentation",
+      "category": "training",
+      "term": "Data augmentation",
+      "aliases": ["augmentation", "aug", "data aug", "augment"],
+      "body": "Augmentation transforms a training image and its boxes together, betting the label survives; if that bet is false in deployment, it teaches the wrong invariance. Geometric transforms teach position and scale invariance, colour transforms lighting robustness; mosaic tiles four images into one sample. It spends existing information more wisely instead of creating new information, and every transform must reach the labels with the same maths as the pixels. Recipes often disable mosaic in the last epochs so the model finishes on deployment-like images.",
+      "related": ["mosaic", "overfitting", "batch-size", "label-noise"]
+    },
+    {
+      "id": "early-stopping",
+      "category": "training",
+      "term": "Early stopping",
+      "aliases": ["early stop", "patience", "stopping criterion", "stopping patience"],
+      "body": "Early stopping ends a run when validation fitness has not improved for a fixed number of epochs — Ultralytics calls this patience, default 100. It exists because the best checkpoint is usually not the last: continuing past the best point spends compute and often makes the model worse. It also interacts with the schedule: a cosine run that stops before decay has finished never gets its settling phase, and a run stopped at 20% of its planned epochs supports no conclusion about curve shape. Stop on a defined metric and keep the best checkpoint.",
+      "related": ["overfitting", "checkpoint", "learning-rate-schedule", "epoch"]
+    },
+    {
+      "id": "epoch",
+      "category": "training",
+      "term": "Epoch",
+      "aliases": ["ep", "training epoch", "one pass", "epochs"],
+      "body": "An epoch is one pass through the training set: enough steps for every image to be seen once, so its length in updates is the image count divided by the batch size. At batch 1 an epoch equals the number of images; double the batch and the epoch halves in steps while seeing the same data, which is why epoch counts are not comparable across batch sizes. Validation and logging are usually organised per epoch, because a per-epoch number averages away most of the step noise. Recipes that disable mosaic in the final epochs are expressed in this unit.",
+      "related": ["step", "batch-size", "learning-rate-schedule", "early-stopping"]
+    },
+    {
+      "id": "fine-tuning",
+      "category": "training",
+      "term": "Fine-tuning",
+      "aliases": ["finetuning", "fine tune", "fine-tune", "transfer learning"],
+      "body": "Fine-tuning continues from pretrained weights on a smaller, task-specific dataset, adapting existing features instead of learning from scratch. It can be the difference between finishing on a few hundred images and needing a COCO-sized dataset; YOLOv1 and YOLOv2 pretrained at 224 px, then moved to 448 px before detection. The learning rate is usually lower than from scratch, because large steps erase pretrained features. No training loop ships in this build: the compile-from-.pt lane converts an existing checkpoint and does not fine-tune it.",
+      "related": ["checkpoint", "learning-rate", "overfitting", "class-taxonomy"]
+    },
+    {
+      "id": "giou-diou-siou",
+      "category": "training",
+      "term": "GIoU / DIoU / SIoU",
+      "expansion": "Generalized IoU, Distance IoU and SCYLLA-IoU",
+      "aliases": ["GIoU", "DIoU", "SIoU", "Scylla IoU", "generalized IoU"],
+      "body": "The IoU loss family replaces coordinate L2 with an overlap measure whose penalty scales with how wrong the box is geometrically. GIoU adds a penalty for the smallest enclosing box, so two disjoint boxes still produce a gradient; DIoU adds a normalised centre-distance term; CIoU adds aspect ratio on top of both. SIoU adds an angle cost, a distance cost redefined through that angle, and a shape cost. YOLOv4, v5 and v7–v13 use CIoU; YOLOv6-N trains with SIoU while its M and L models use GIoU.",
+      "related": ["ciou", "iou", "box-regression", "loss"]
+    },
+    {
+      "id": "ground-truth",
+      "category": "training",
+      "term": "Ground truth",
+      "aliases": ["GT", "groundtruth", "ground-truth box", "reference label"],
+      "body": "Ground truth is the reference annotation a prediction is scored against: one class and one box per object, stored in a YOLO dataset as a normalised cx, cy, w, h row. Training never compares a prediction with the image: label assignment first chooses which predictions answer for each box, and the loss measures only those. Evaluation repeats the matching at inference, pairing detections with ground truth by IoU to decide true positives. A box outside [0, 1] or a wrong class index can therefore pass silently — teaching the wrong thing.",
+      "related": ["label-assignment", "iou", "loss", "bounding-box", "annotation-guideline"]
+    },
+    {
+      "id": "learning-rate",
+      "category": "training",
+      "term": "Learning rate",
+      "aliases": ["lr", "lr0", "step size", "initial learning rate"],
+      "body": "The learning rate is the step size of an optimiser update: each weight moves against its gradient by a distance proportional to the rate. Too large, and the loss spikes or turns to NaN; too small, and it falls smoothly but never arrives, so a flat curve is a tuning problem while a spike is an emergency. The rate is not independent of the batch — doubling the batch averages twice the signal per step, so the same rate pushes differently — and it is the base that warm-up, linear decay and cosine schedules scale. Ultralytics exposes it as lr0.",
+      "related": ["learning-rate-schedule", "warm-up", "optimizer", "batch-size", "overfitting"]
+    },
+    {
+      "id": "learning-rate-schedule",
+      "category": "training",
+      "term": "Learning-rate schedule",
+      "aliases": ["LR schedule", "scheduler", "cosine schedule", "linear decay"],
+      "body": "A schedule changes the rate over a run: warm up from a low rate, decay through the middle, settle near zero at the end. Ultralytics' default decays linearly from lr0 to lr0·lrf after three warm-up epochs; cosine decay is opt-in through cos_lr and needs little tuning but still has a settling phase a run must reach. The schedule also interacts with early stopping: stopping before a cosine run has decayed removes the phase that sharpens the final weights. Keep the best checkpoint rather than the last, and hold the schedule fixed when comparing runs.",
+      "related": ["learning-rate", "warm-up", "early-stopping", "epoch", "optimizer"]
+    },
+    {
+      "id": "loss",
+      "category": "training",
+      "term": "Loss",
+      "aliases": ["loss function", "detection loss", "objective", "training loss"],
+      "body": "Detection loss is the scalar a training step minimises: a weighted sum of box regression, classification and, in DFL heads, a distribution term. The weights matter more than the formulas — too much box weight buys precise boxes for the wrong class, too much class weight buys confident boxes in the wrong place — while classification pushes thousands of background points to zero. Separate logging makes a flat total diagnosable. YOLOv8–v13 use box, BCE and DFL; YOLOv3–v5 add objectness; YOLO26 drops DFL and reweights its one-to-many and one-to-one sums.",
+      "related": ["binary-cross-entropy", "giou-diou-siou", "dfl", "label-assignment", "objectness"]
+    },
+    {
+      "id": "optimizer",
+      "category": "training",
+      "term": "Optimizer",
+      "aliases": ["optimiser", "SGD", "gradient descent", "update rule"],
+      "body": "An optimiser turns gradients into weight updates. SGD moves each weight along the raw gradient scaled by the learning rate, momentum averages past gradients so the update rolls through noise, Adam normalises each weight's gradient by its own running scale, and MuSGD — introduced with YOLO26 — hybridises SGD with Muon. The choice also changes memory: Adam keeps two moment buffers per weight, SGD with momentum one. Ultralytics' optimizer: auto picks AdamW for runs of 10,000 iterations or fewer and MuSGD beyond that, so record the choice with the metrics.",
+      "related": ["learning-rate", "adamw", "musgd", "weight-decay", "step"]
+    },
+    {
+      "id": "overfitting",
+      "category": "training",
+      "term": "Overfitting",
+      "aliases": ["overfit", "over-fitting", "generalization gap", "memorisation"],
+      "body": "Overfitting is the model learning the training set's noise instead of its signal: train loss keeps falling while validation loss flattens or turns upward and mAP stops improving. The epoch where the curves part is the chart's most honest number: it marks when extra training stopped helping. It is not the only cause of a bad validation score: a leaky split or a harder val set produces a similar gap, so check the data before adding regularisation. Cures: fewer epochs, more varied images, stronger augmentation, higher weight decay, and the best checkpoint.",
+      "related": ["early-stopping", "weight-decay", "data-augmentation", "dataset-split"]
+    },
+    {
+      "id": "step",
+      "category": "training",
+      "term": "Step",
+      "aliases": ["iteration", "training step", "weight update", "iter"],
+      "body": "A step is one forward and backward pass on one batch, followed by one optimiser update. It is the smallest unit of training: the loss printed per step is noisy because it reflects a single batch, and the gradient computed there is an average over only that batch's images. Steps accumulate into epochs and runs, and the distinction matters when reading a log — a spike at step 300 is an event, a trend over 20 epochs is a diagnosis. Ultralytics' auto optimiser switches at 10,000 iterations, so the step count is also a configuration boundary.",
+      "related": ["epoch", "batch-size", "learning-rate", "optimizer"]
+    },
+    {
+      "id": "warm-up",
+      "category": "training",
+      "term": "Warm-up",
+      "aliases": ["warmup", "warm up", "lr warmup", "warm-up epochs"],
+      "body": "Warm-up is the opening phase of a schedule: for the first epochs the learning rate climbs from a small value instead of starting at lr0. A freshly initialised network, especially a new batch-normalisation layer whose statistics are still forming, can be wrecked by a large first step; warm-up keeps those updates small until the weights and statistics have settled. Ultralytics' default spends three epochs warming up before linear decay begins, so the first log rows are expected to show a low rate. Judge early instability after warm-up, not during it.",
+      "related": ["learning-rate", "learning-rate-schedule", "batch-normalisation", "epoch"]
+    },
+    {
+      "id": "weight-decay",
+      "category": "training",
+      "term": "Weight decay",
+      "aliases": ["wd", "L2 regularization", "L2 penalty", "decay"],
+      "body": "Weight decay is a small penalty applied every step that pulls each weight toward zero, independently of the detection loss. It is the main regulariser in most YOLO recipes: too little and the model memorises; too much and it underfits slowly, without drama, which makes the mistake easy to miss. In plain SGD weight decay and L2 regularisation are the same update; in Adam they are not, because the adaptive denominator rescales the penalty — the difference AdamW fixes by decoupling it. It is tuned together with the learning rate, not alone.",
+      "related": ["adamw", "optimizer", "overfitting", "learning-rate"]
+    },
+    {
+      "id": "ap50",
+      "category": "evaluation",
+      "term": "AP50",
+      "expansion": "Average Precision at IoU 0.50",
+      "aliases": ["AP@50", "mAP@50", "mAP50", "AP at IoU 0.5"],
+      "body": "AP50 is average precision computed with a single matching threshold, IoU ≥ 0.50, so a box that covers the object roughly but not tightly still counts. It is the lenient end of COCO's threshold range and the direct analogue of PASCAL VOC's mAP@0.5: YOLOv1 and v2 published VOC mAP@0.5, while v5 and later publish mAP@50-95 on COCO val2017. A large gap between AP50 and AP75 points at box regression or assignment rather than the backbone, because the detector finds objects but does not frame them tightly.",
+      "related": ["average-precision", "iou-threshold", "map", "box-regression", "coco-val2017"]
+    },
+    {
+      "id": "average-precision",
+      "category": "evaluation",
+      "term": "Average precision",
+      "aliases": ["AP", "average prec", "area under the PR curve", "AP score"],
+      "body": "Average precision compresses one class's precision-recall curve into a number: interpolate precision at recall levels, then integrate over recall from 0 to 1. COCO samples 101 recall points; its headline mAP@50-95 averages this per-class AP over ten IoU thresholds and then over classes, and a class with no ground-truth instances is excluded rather than scored zero. Because the whole curve is used, AP does not depend on a chosen confidence threshold — only on the matching IoU, detection cap and split, so those belong in the protocol.",
+      "related": ["precision-recall-curve", "map", "ap50", "precision", "recall"]
+    },
+    {
+      "id": "benchmark-protocol",
+      "category": "evaluation",
+      "term": "Benchmark protocol",
+      "aliases": ["protocol", "evaluation protocol", "benchmark setup", "comparison protocol"],
+      "body": "A benchmark protocol is the conditions behind a score: dataset and split, input resolution, IoU thresholds, confidence and NMS settings, detection cap, TTA, one-to-many versus one-to-one head, plus hardware and precision for speed. Two numbers are rankable only when all match; otherwise the difference may come from the protocol, not the model. The family notes record dataset, input size and any stated epochs or latency hardware, for that reason, and flag v1/v2 (VOC), v3/v4 (test-dev), v10 end-to-end and v26 with-NMS rows as not directly comparable.",
+      "related": ["coco-val2017", "coco-test-dev", "test-time-augmentation", "latency", "map"]
+    },
+    {
+      "id": "coco-test-dev",
+      "category": "evaluation",
+      "term": "COCO test-dev",
+      "expansion": "Common Objects in Context, test-dev split",
+      "aliases": ["test-dev", "COCO test", "test dev", "COCO test-dev2017"],
+      "body": "COCO test-dev is the held-out COCO split whose annotations are not public; predictions are submitted to the evaluation server, which returns the score. It is larger than val2017 and fully held out, but it contains different images, so a test-dev AP and a val2017 AP are not interchangeable: YOLOv3 and v4 report test-dev numbers, which is why their rows cannot be ranked directly against v5 and later val2017 rows. A report must name the split, because the same architecture and input size still produce two different numbers on the two sets.",
+      "related": ["coco-val2017", "benchmark-protocol", "dataset-split", "map"]
+    },
+    {
+      "id": "coco-val2017",
+      "category": "evaluation",
+      "term": "COCO val2017",
+      "expansion": "Common Objects in Context, 2017 validation split",
+      "aliases": ["COCO val", "val2017", "COCO 2017 val", "COCO validation"],
+      "body": "COCO val2017 is the 5,000-image validation split of the COCO 2017 detection dataset, and the standard rubric for the YOLO families covered here: published mAP@50-95 at 640 px on this split is what a model card usually means by COCO accuracy. Its 80 classes, 101-point AP interpolation, IoU range and 100-detection cap are part of the protocol, so a score is comparable only when those and the input size match. It is also small enough that per-class AP and small-object slices carry wide uncertainty, and it is not the same data as COCO test-dev.",
+      "related": ["coco-test-dev", "benchmark-protocol", "map", "ap50", "dataset-split"]
+    },
+    {
+      "id": "confidence-interval",
+      "category": "evaluation",
+      "term": "Confidence interval",
+      "aliases": ["CI", "confidence intervals", "error bar", "interval estimate"],
+      "body": "A confidence interval puts a range around a validation score, showing how much it would move if the images were resampled. The usual method is a bootstrap: draw images with replacement many times, recompute mAP, and take the spread. It turns '0.4 mAP better' into 'the intervals overlap, so this is a tie' — the honest reading on a small set; overlap means the ranking is unresolved, not that the models are equal. Report the interval width beside the score: a narrow interval on a large set and a wide one on a few dozen photos are different claims.",
+      "related": ["noise-floor", "benchmark-protocol", "data-slice", "map", "dataset-split"]
+    },
+    {
+      "id": "confusion-matrix",
+      "category": "evaluation",
+      "term": "Confusion matrix",
+      "aliases": ["confusion table", "error matrix", "confusion plot"],
+      "body": "A confusion matrix counts predictions by true and predicted class; the diagonal is correct and off-diagonal cells are errors. Ultralytics' plot puts predicted vertically and true horizontally, normalising each column by true-class count, so a column shows where a class went; other tools transpose this or normalise by row, so publish the axes and normalisation. A strong diagonal with one heavy off-diagonal pair is a taxonomy finding — classes visually inseparable or poorly separated — while background entries separate misses from hallucinations.",
+      "related": ["data-slice", "class-taxonomy", "false-positive", "false-negative", "ground-truth"]
+    },
+    {
+      "id": "data-slice",
+      "category": "evaluation",
+      "term": "Data slice",
+      "aliases": ["slice", "data slices", "subgroup", "cohort"],
+      "body": "A data slice is a subset of the evaluation set selected by one condition — night versus day, rain, object size, camera, site or distance — scored separately, not folded into the aggregate. Aggregate mAP can hide a slice where recall collapses, so slicing turns 'the model is bad' into 'the model is bad at night', which is the only version with a fix. Slices come from the conditions written into the problem definition, not from whatever metadata exists, and an under-sampled slice supports no conclusion: collect data rather than read the score.",
+      "related": ["distribution-shift", "confusion-matrix", "dataset-split", "average-precision"]
+    },
+    {
+      "id": "distribution-shift",
+      "category": "evaluation",
+      "term": "Distribution shift",
+      "aliases": ["dataset shift", "covariate shift", "domain shift", "data drift"],
+      "body": "Distribution shift means validation or deployment data differs from the training distribution — a new camera, site, season or lighting regime. Its signature on the curves is a validation loss worse than train from epoch one and roughly parallel to it, rather than the widening gap of overfitting; mAP may be low but stable. The fix is data, not regularisation: collect and label examples from the new condition, or split by site so the gap is visible before deployment. Augmentation can narrow a known shift, but it cannot invent the missing scene.",
+      "related": ["dataset-split", "data-slice", "data-leakage", "overfitting"]
+    },
+    {
+      "id": "false-negative",
+      "category": "evaluation",
+      "term": "False negative",
+      "aliases": ["FN", "false negatives", "miss", "missed detection"],
+      "body": "A false negative is a ground-truth object that no prediction claims at the evaluation threshold — a miss. It can be missed because the model never fired, because its best box scored below threshold, because NMS suppressed it, or because the box got the wrong class; only the first is a pure detection failure. FN lowers recall and mirrors TP: the same matching rule that awards a match can take it away, so recall is not a property of the model alone. In the confusion matrix, misses are the cells where a true class is predicted as background.",
+      "related": ["recall", "true-positive", "false-positive", "confidence-threshold", "nms"]
+    },
+    {
+      "id": "false-positive",
+      "category": "evaluation",
+      "term": "False positive",
+      "aliases": ["FP", "false positives", "false alarm", "background error"],
+      "body": "A false positive is a prediction that matches no ground-truth box at the evaluation threshold: a box on background, a duplicate of an already-matched object, an object of the wrong class, or a localisation too loose to count. It lowers precision without changing the number of objects found, which is why a high-recall, low-precision run usually needs a higher confidence threshold or more negative images. In per-class matching a class confusion produces an FP for the predicted class and an FN for the true class, so one mistake is charged twice.",
+      "related": ["precision", "true-positive", "false-negative", "negative-image", "confidence-threshold"]
+    },
+    {
+      "id": "fps",
+      "category": "evaluation",
+      "term": "FPS",
+      "expansion": "Frames Per Second",
+      "aliases": ["frames per second", "frame rate", "frames/s", "frame rate meter"],
+      "body": "FPS is frames per second: how many images a pipeline completes in one second, the reciprocal of per-frame time when frames run serially. It depends on everything in the path — input size, model, backend, precision, NMS and drawing — and the hardware, so an FPS figure is meaningless without the device, batch size and input resolution attached. YOLOv1's 45 FPS was measured on a Titan X at 448 px, and the playground's live meter measures the browser loop, not a benchmark. High throughput with batching does not imply low single-frame latency.",
+      "related": ["latency", "benchmark-protocol", "gflops", "parameters"]
+    },
+    {
+      "id": "gflops",
+      "category": "evaluation",
+      "term": "GFLOPs",
+      "expansion": "Giga Floating-Point Operations",
+      "aliases": ["gigaflops", "FLOPs", "compute", "operation count"],
+      "body": "GFLOPs counts billions of floating-point operations for a forward pass at a stated input size, a coarse hardware-independent compute proxy. It scales with resolution, layer count and width, so comparisons need the same input — YOLOv3's 38.97 at 320 px and later figures at 640 px are different measurements. Lower GFLOPs often means lower latency, but not proportionally: memory traffic, operator shapes, parallelism and the backend decide how well the arithmetic is used, which is why the zoo sorts by GFLOPs while latency is measured separately.",
+      "related": ["parameters", "latency", "input-resolution", "benchmark-protocol"]
+    },
+    {
+      "id": "latency",
+      "category": "evaluation",
+      "term": "Latency",
+      "aliases": ["inference time", "ms per image", "response time", "inference latency"],
+      "body": "Latency is the elapsed time from feeding one image to receiving its final detections, usually reported in milliseconds per image. What it includes is part of the claim: preprocessing and letterbox, the network forward pass, decode and NMS can each be counted or omitted, and the hardware, runtime, precision and batch size change the result. YOLOv6, v10 and v13 publish T4 TensorRT FP16 latency, which is a deployment measurement on that stack rather than a browser number; any speed comparison needs the same caveat, and the browser graphs run batch 1.",
+      "related": ["fps", "benchmark-protocol", "gflops", "quantisation"]
+    },
+    {
+      "id": "noise-floor",
+      "category": "evaluation",
+      "term": "Noise floor",
+      "aliases": ["measurement noise", "run-to-run variance", "noise level", "noise band"],
+      "body": "The noise floor is how much a metric moves when nothing meaningful changes: finite validation data, checkpoint stochasticity and threshold effects all contribute. It belongs to the evaluation set and protocol, not to mAP, so it must be estimated — a bootstrap over validation images, or repeated runs of one configuration, gives its scale. A difference below the floor is a tie whatever the nominal ranking, and on a few dozen images the floor can be several points wide. Writing it into the record stops week-to-week 'improvements' from being luck.",
+      "related": ["confidence-interval", "benchmark-protocol", "dataset-split", "map"]
+    },
+    {
+      "id": "parameters",
+      "category": "evaluation",
+      "term": "Parameters",
+      "aliases": ["params", "parameter count", "model size", "weight count"],
+      "body": "Parameters are the learned values inside a model — convolution kernels, batch-norm scales and shifts, biases, and the DFL projection weights in v8-to-v13 heads — counted in millions. They set checkpoint file size and weight memory, but not directly the compute per image: a parameter-heavy layer can be cheap if it runs on few positions. Preset cards use parameters measured from the exported graphs; family tables, including the compare rows, use published values and leave a row empty rather than estimate it, because the v1-v4 papers do not publish counts.",
+      "related": ["gflops", "latency", "checkpoint", "quantisation"]
+    },
+    {
+      "id": "precision",
+      "category": "evaluation",
+      "term": "Precision",
+      "aliases": ["P", "prec", "positive predictive value", "precision score"],
+      "body": "Precision is TP / (TP + FP): of the boxes the detector kept, the fraction that matched a ground-truth box of the same class at the chosen IoU threshold. It describes one operating point rather than the model, because raising the confidence threshold removes low-scoring boxes and tends to raise precision while recall falls; matching is per class, so a box predicted as cat over a dog annotation counts against cat precision. Read it with recall on the precision-recall curve, and remember that a detector can score 1.0 by emitting a single correct box.",
+      "related": ["recall", "true-positive", "false-positive", "precision-recall-curve", "confidence-threshold"]
+    },
+    {
+      "id": "precision-recall-curve",
+      "category": "evaluation",
+      "term": "Precision-recall curve",
+      "aliases": ["PR curve", "P-R curve", "precision recall curve", "PRC"],
+      "body": "The precision-recall curve plots precision against recall as the confidence threshold sweeps from high to low: rank predictions by score, walk down the list, and recount TP, FP and FN after each step, joining the (recall, precision) pairs. The curve is jagged because each new box adds only a TP or an FP, so tools interpolate — COCO uses 101 recall points — and average precision is the area under that envelope. A model that dominates another everywhere on the curve is better at every operating point; a crossing means the winner depends on the threshold.",
+      "related": ["average-precision", "confidence-threshold", "precision", "recall", "map"]
+    },
+    {
+      "id": "recall",
+      "category": "evaluation",
+      "term": "Recall",
+      "aliases": ["R", "sensitivity", "true positive rate", "recall score"],
+      "body": "Recall is TP / (TP + FN): of the annotated objects, the fraction the detector found at the chosen IoU and confidence threshold. A missed object is a false negative whether the model never fired, scored below the threshold, or lost the box to NMS, so recall reacts to the same operating point as precision. It is computed per class and per IoU threshold; a class error removes a true positive and charges an FN to the true class and an FP to the predicted one. Small-object recall is usually the weakest slice.",
+      "related": ["precision", "false-negative", "confidence-threshold", "precision-recall-curve", "iou-threshold"]
+    },
+    {
+      "id": "test-time-augmentation",
+      "category": "evaluation",
+      "term": "Test-time augmentation",
+      "expansion": "Test-Time Augmentation",
+      "aliases": ["TTA", "test time augmentation", "multi-scale testing", "flip test"],
+      "body": "Test-time augmentation runs the model on several transformed copies of one image — horizontal flips, multiple scales, sometimes crops — and merges the predictions, usually by NMS, before scoring. It can recover some accuracy at the cost of proportionally more inference work, so it belongs in the latency budget rather than being treated as free. It also changes comparability: a score with TTA is not the same protocol as a score without it, which is why a metrics note must say so; the YOLOv7 table explicitly reports no TTA.",
+      "related": ["nms", "latency", "benchmark-protocol", "map"]
+    },
+    {
+      "id": "true-positive",
+      "category": "evaluation",
+      "term": "True positive",
+      "aliases": ["TP", "true positives", "correct detection", "hit"],
+      "body": "A true positive is a prediction matched to a ground-truth box of the same class whose IoU reaches the evaluation threshold, with each ground truth claimable once. Matching walks predictions in confidence order, so the highest-scoring duplicate takes the match and a second box on the same object becomes a false positive; a box predicted as cat over a dog annotation is not a TP even at IoU 1.0. TP is the shared numerator of precision and recall, so one rule decides both numbers; NMS and the threshold also change the metric.",
+      "related": ["false-positive", "false-negative", "iou-threshold", "precision", "ground-truth"]
+    },
+    {
+      "id": "annotation-guideline",
+      "category": "data",
+      "term": "Annotation guideline",
+      "aliases": ["labeling guideline", "labelling guide", "annotation spec", "label rules"],
+      "body": "An annotation guideline is the rulebook that makes two labellers agree: what counts as an instance, how tight the box is, how much occlusion counts, whether truncated objects are labelled, and where uncertain cases go. Its purpose is consistency, not perfection: a consistent offset can be learned, while a box tight on Monday and loose on Friday is noise the model cannot separate from signal. A calibration round — everyone labels the same thirty images and disagreements update the text — turns opinion into case law. A review sample is audited against it.",
+      "related": ["ground-truth", "label-noise", "class-taxonomy", "confusion-matrix"]
+    },
+    {
+      "id": "class-imbalance",
+      "category": "data",
+      "term": "Class imbalance",
+      "aliases": ["imbalance", "long tail", "rare class", "class skew"],
+      "body": "Class imbalance is the usual shape of a real dataset: one or two head classes supply most instances, a long tail of rare classes a handful each. Plain mAP averages over classes, so a strong head lifts the mean while the tail sits at single-digit AP — and the tail is often what the application cares about. Rare classes also have fewer positives, noisier gradients and fewer validation instances, so per-class AP has wider error bars. Report per-class AP beside instance counts, and fix the tail with targeted collection or merging rather than more epochs.",
+      "related": ["average-precision", "class-taxonomy", "data-slice", "map"]
+    },
+    {
+      "id": "class-index",
+      "category": "data",
+      "term": "Class index",
+      "aliases": ["class id", "label index", "class number", "class label index"],
+      "body": "A class index is the zero-based position of a class in the dataset's names list, written as the first number of every YOLO label row. The row stores only the integer, so the index has no meaning without the list: renaming a class leaves labels valid, while inserting one in the middle silently renumbers every later row and corrupts the set without touching a label file. That is why appending is the only safe edit, and why an export should ship names together with per-class counts. With only nc, Ultralytics names classes class_0, class_1 and so on.",
+      "related": ["class-taxonomy", "annotation-guideline", "ground-truth", "output-contract"]
+    },
+    {
+      "id": "class-taxonomy",
+      "category": "data",
+      "term": "Class taxonomy",
+      "aliases": ["taxonomy", "class list", "label set", "class schema"],
+      "body": "A class taxonomy is the ordered list of names a dataset and its checkpoint share, plus the definition of what counts as an instance of each. It is a product decision before a labelling one: whether a rider and a bicycle are one object or two changes the labels, the confusion pattern and the meaning of mAP, and a class that lumps visually unrelated things caps its own AP. Order is part of the contract because labels store zero-based indices: append, deprecate, never renumber. Class count is baked into the checkpoint, so a taxonomy change starts a new run.",
+      "related": ["class-index", "class-imbalance", "annotation-guideline", "output-contract", "confusion-matrix"]
+    },
+    {
+      "id": "data-leakage",
+      "category": "data",
+      "term": "Data leakage",
+      "aliases": ["leakage", "data leak", "train-test contamination", "leak"],
+      "body": "Data leakage is any path by which validation or test information reaches training or selection: duplicate and near-duplicate images across splits, normalisation statistics fitted on the whole dataset, augmentation that copies content between images, or repeated peeks at the test score. The model then looks better than it is: the symptom is a score too good, not an error. The fixes are structural: split by entity, fit transforms on train only, keep test untouched until the final evaluation — leakage is usually found by suspicion, not tooling.",
+      "related": ["dataset-split", "near-duplicate", "label-noise", "benchmark-protocol"]
+    },
+    {
+      "id": "dataset-split",
+      "category": "data",
+      "term": "Dataset split",
+      "aliases": ["split", "data split", "train val test", "holdout"],
+      "body": "A dataset split assigns every image to train, validation or test, with distinct jobs: the optimiser may touch only train, all model and threshold decisions are made on validation, and test is reported once after those decisions freeze. The ratio is a convention — 80/20 and 90/10 are both defensible — but the split must be recorded and never reshuffled, because a new shuffle gives the model another look at validation. Split by video, site, patient or day when frames or scenes repeat, and by time when the model must generalise forward.",
+      "related": ["data-leakage", "near-duplicate", "overfitting", "benchmark-protocol"]
+    },
+    {
+      "id": "label-noise",
+      "category": "data",
+      "term": "Label noise",
+      "aliases": ["noisy labels", "annotation noise", "annotation error", "label error"],
+      "body": "Label noise is any annotation that disagrees with the image or the guideline: a box drawn loose on one day and tight on another, a wrong class index, an object labelled in some frames and skipped in others. The model fits the inconsistency as if it were signal, so training loss can flatten above zero while validation loss stays erratic and mAP stalls — the signature that labels, not the schedule, set the limit. More epochs make it worse; the fix is a written guideline plus sampled review, then a targeted re-label of the pattern, not the whole dataset.",
+      "related": ["annotation-guideline", "ground-truth", "overfitting", "confusion-matrix", "false-negative"]
+    },
+    {
+      "id": "near-duplicate",
+      "category": "data",
+      "term": "Near-duplicate",
+      "aliases": ["near duplicate", "near-duplicates", "duplicate frame", "perceptual duplicate"],
+      "body": "A near-duplicate is not byte-identical to another image but shows the same scene: consecutive video frames, a burst of photos, a crop or resize of one image, or two scans of one document. A random split scatters such pairs across train and val, so the model can recognise a memorised scene instead of generalising, and val rises without real skill. File hashes catch exact copies, so checks compare perceptual hashes or downsampled thumbnails; the structural fix is to split by source and keep all frames of one video on one side.",
+      "related": ["data-leakage", "dataset-split", "label-noise"]
+    },
+    {
+      "id": "negative-image",
+      "category": "data",
+      "term": "Negative image",
+      "aliases": ["background image", "negative sample", "empty label", "no-object image"],
+      "body": "A negative image contains none of the target classes — an empty street from the deployment camera. It teaches the classification branch what background looks like, the other half of precision: a model trained only on object-rich frames hallucinates objects into empty scenes. In the YOLO label format a negative is an empty .txt file; Ultralytics also accepts a missing file as background, so the absence must be deliberate, not a skipped annotation. Collect them at the deployment camera, in the conditions the model will meet.",
+      "related": ["false-positive", "data-augmentation", "annotation-guideline", "class-imbalance"]
+    },
+    {
+      "id": "delegate",
+      "category": "runtime",
+      "term": "Delegate",
+      "aliases": ["delegation", "WebGPU delegate", "accelerator delegate", "backend delegation"],
+      "body": "A delegate is the backend implementation to which LiteRT hands a graph's operators, such as its WebGPU delegate or the XNNPACK CPU path. Delegation is not guaranteed per operator: a graph that cannot be fully accelerated on a browser without JSPI runs entirely on WASM, so the worker reads `isFullyAccelerated` and reports WebGPU only when it is true. The playground's Acceleration row shows full or partial acceleration, which is why a machine with a GPU can still answer on WASM. Without that check the UI would claim an accelerator that never ran.",
+      "related": ["wasm-backend", "web-worker", "numeric-precision", "latency"]
+    },
+    {
+      "id": "model-cache",
+      "category": "runtime",
+      "term": "Model cache",
+      "aliases": ["compiled model cache", "model storage", "compiled artifact", "IndexedDB model", "model store"],
+      "body": "The model cache is the `yolo-engine` IndexedDB database where a browser-compiled `.pt` is kept as metadata (labels, task, input size, decoder) in `compiledModels` and exported `.tflite` bytes in `compiledBytes`. Loading a cached model reads the bytes as an `ArrayBuffer` and hands them to the worker, so a revisit skips import and export. The zoo's Your models list and the playground picker read the same store, and deleting a model or resetting all data removes the records. Bundled presets are not cached here; they are static files fetched from the host.",
+      "related": ["persistent-storage", "storage-quota", "web-worker"]
+    },
+    {
+      "id": "numeric-precision",
+      "category": "runtime",
+      "term": "Numeric precision",
+      "aliases": ["numerical precision", "fp16", "fp32", "floating-point precision"],
+      "body": "Numeric precision is the number format a backend uses for weights and activations. WASM/XNNPACK computes in fp32, while LiteRT's WebGPU accelerator runs most kernels in fp16, so one graph can differ by a fraction of a pixel and a borderline score can cross the confidence threshold. The app reports the backend that ran and never presents fp16 as fp32; the parity gate encodes the gap as cosine similarity, not bit equality. The loader rejects any graph whose input is not float32, so a lower-precision export cannot be fed silently.",
+      "related": ["numerical-parity", "quantisation", "delegate", "confidence-threshold"]
+    },
+    {
+      "id": "numerical-parity",
+      "category": "runtime",
+      "term": "Numerical parity",
+      "aliases": ["parity", "numerical agreement", "output parity", "parity gate", "tolerance check"],
+      "body": "Numerical parity means two implementations of one network agree within a stated tolerance, not bit for bit. The gate runs each engine graph as an fp32 reference, exports it to `.tflite`, and feeds both the same deterministic input: on WASM the maximum absolute difference must stay under 1e-2 in 640-pixel units or 1e-5 relative, while WebGPU allows cosine similarity of at least 0.9999. It catches a conversion that silently changes the graph before a wrong box reaches a learner; `pnpm smoke:parity` fails rather than trusting the conversion.",
+      "related": ["numeric-precision", "delegate", "wasm-backend", "benchmark-protocol"]
+    },
+    {
+      "id": "persistent-storage",
+      "category": "runtime",
+      "term": "Persistent storage",
+      "aliases": ["persist", "storage persistence", "persistent storage API", "storage protection"],
+      "body": "Persistent storage is a per-origin grant telling the browser not to evict this site's data automatically when disk pressure rises; `navigator.storage.persist()` requests it and `persisted()` reports the state. The About page offers Request storage protection and then shows protection enabled or not, because the browser may grant or decline without a prompt. It protects IndexedDB and other local data from silent eviction, not from the user clearing site data or a private window closing. Without the grant, a compiled model can disappear between visits.",
+      "related": ["storage-quota", "model-cache"]
+    },
+    {
+      "id": "quantisation",
+      "category": "runtime",
+      "term": "Quantisation",
+      "aliases": ["quantization", "quantise", "int8", "reduced precision", "weight quantisation"],
+      "body": "Quantisation stores or computes a model at lower precision, such as float16 or int8, trading a small accuracy change for smaller files and faster kernels on constrained hardware. It is a deployment decision: YOLOv6 was designed to quantise well, while graphs here stay float32 and the loader rejects non-float32 input. Two narrower senses appear: WebGPU computes many kernels in fp16, which the parity gate treats as a precision difference, and the depth panel maps relative depth to 0–255 for display. Neither is an integer-quantised model.",
+      "related": ["numeric-precision", "numerical-parity", "model-cache", "depth-estimation"]
+    },
+    {
+      "id": "storage-quota",
+      "category": "runtime",
+      "term": "Storage quota",
+      "aliases": ["quota", "storage estimate", "origin quota", "storage budget"],
+      "body": "A storage quota is the browser's estimate of how much data this origin may keep; `navigator.storage.estimate()` returns that figure and current usage, covering IndexedDB, caches and other origin storage under one budget. The rail's LOCAL STORAGE bar and About's Quota row read it, so compiled model bytes count as usage. The quota is advisory: the browser can evict data under disk pressure or change the number, and an unsupported API yields no estimate rather than zero. That is why the UI can say the quota is unknown.",
+      "related": ["persistent-storage", "model-cache", "quantisation"]
+    },
+    {
+      "id": "warm-up-run",
+      "category": "runtime",
+      "term": "Warm-up run",
+      "aliases": ["warm run", "warmup run", "warm-up inference", "warmup inference"],
+      "body": "A warm-up run is an extra inference executed right after compilation, before the first visible frame, so lazy kernel compilation and buffer allocation are paid outside the measurement. The worker feeds one zero tensor, runs the graph twice, discards both results and reports the second duration as `warmMs`; `compileMs` covers the compile itself. The playground shows them as Compile and Warm run, separating graph and shader setup from a frame's steady-state cost. It is a runtime measurement, unrelated to training's learning-rate warm-up.",
+      "related": ["latency", "benchmark-protocol", "delegate", "fps"]
+    },
+    {
+      "id": "wasm-backend",
+      "category": "runtime",
+      "term": "WASM backend",
+      "expansion": "WebAssembly backend",
+      "aliases": ["WASM", "WebAssembly", "XNNPACK", "CPU fallback", "wasm path"],
+      "body": "The WASM backend runs the exported graph through LiteRT's WebAssembly build, with XNNPACK supplying CPU kernels. It runs when no WebGPU adapter exists, when `?backend=wasm` asks for it, or when a WebGPU session fails; a graph that cannot be fully delegated also ends here, so the reported backend matches what ran. It needs no cross-origin isolation because the threaded and JSPI builds are not shipped, and it is roughly an order of magnitude slower than WebGPU, so the fallback favours nano and small graphs. The Performance panel's Backend row names it.",
+      "related": ["delegate", "latency", "web-worker", "numeric-precision"]
+    },
+    {
+      "id": "web-worker",
+      "category": "runtime",
+      "term": "Web Worker",
+      "aliases": ["worker", "worker thread", "module worker", "inference worker", "background worker"],
+      "body": "A Web Worker is a JavaScript execution context with no DOM, so a module worker can host LiteRT, letterbox a frame, run the model and decode output without blocking rendering. The client transfers an ImageBitmap, so pixels are handed over rather than copied, and receives only detections or a dense task result. Keeping allocation, inference and class-wise NMS off the main thread lets the playground hold a camera frame loop, and a watchdog recycles a stalled worker. Every inference path uses this boundary, presets and compiled `.pt` artifacts alike.",
+      "related": ["delegate", "wasm-backend", "latency", "post-processing"]
+    },
+    {
+      "id": "acceptance-test",
+      "category": "tasks",
+      "term": "Acceptance test",
+      "aliases": ["acceptance criteria", "pass/fail test", "success criterion", "go/no-go test"],
+      "body": "An acceptance test is a decidable pass or fail, written before images are collected: a metric, a threshold, the data slice it must hold on, and the error budget. \"Person recall above 0.9 at IoU 0.5 on the gate val set, with night frames at least 20% of that slice\" is testable; \"use YOLO\" is not. It also settles the output contract, because boxes, masks and scores use different metrics, and it caps the project: reaching the number is when collecting stops and shipping starts. If a requirement cannot be written this way, the task is not defined yet.",
+      "related": ["precision", "recall", "average-precision", "data-slice", "output-contract"]
+    },
+    {
+      "id": "depth-estimation",
+      "category": "tasks",
+      "term": "Depth estimation",
+      "aliases": ["depth", "monocular depth", "relative depth", "depth map"],
+      "body": "Depth estimation predicts one value per pixel, but the `-depth` head emits relative depth, not metres: the YOLO26 export applies `exp(cal_a · log depth + cal_b)` with log-depth clamped to `[-4, 5]`, so values are defined only up to a scale. The decoder crops the letterboxed content, normalises against a smoothed per-frame range and stores a `0–255` map for colour. Metrics are scale-aware, such as AbsRel and δ < 1.25, and comparing with a metric benchmark requires stating the alignment. It answers what is nearer, not how many metres away.",
+      "related": ["quantisation", "semantic-segmentation", "output-contract"]
+    },
+    {
+      "id": "image-classification",
+      "category": "tasks",
+      "term": "Image classification",
+      "aliases": ["classification", "classifier", "image classifier", "cls"],
+      "body": "Image classification assigns one label per image: the graph returns a `[1, C]` score vector and the decoder returns the top five classes. The bundled `-cls` graphs carry 1000 ImageNet classes; because the shared worker letterboxes every input instead of centre-cropping, framing is not the preprocessing a dedicated classifier would use. One label is cheap to annotate, making classification the right first question when the product only needs \"is this a defect\", not \"where is it\". It shares the family's backbone and swaps in a classification head.",
+      "related": ["object-detection", "output-contract", "class-index", "semantic-segmentation"]
+    },
+    {
+      "id": "instance-segmentation",
+      "category": "tasks",
+      "term": "Instance segmentation",
+      "aliases": ["instance seg", "segmentation", "instance mask", "mask head"],
+      "body": "Instance segmentation returns a separate mask per detected object, so two touching cars stay two instances. The YOLO11 seg export packs boxes, class scores and 32 coefficients into `[1, 4 + C + 32, 8400]` plus `[1, 32, 160, 160]` prototypes; a surviving box's mask is `sigmoid(coefficients · prototype) >= 0.5`, one cell per 4×4 input pixels. Labels are polygons, and evaluation checks box and mask correctness; YOLO26 has no segmentation template here, so the demo uses YOLO11. Cost scales with kept boxes because masks are computed after NMS.",
+      "related": ["semantic-segmentation", "object-detection", "output-contract", "iou"]
+    },
+    {
+      "id": "object-detection",
+      "category": "tasks",
+      "term": "Object detection",
+      "aliases": ["detection", "detector", "object detector", "box detection"],
+      "body": "Object detection predicts one box and one class score per object, so an image can return many answers. Bundled COCO exports keep the raw `[1, 84, 8400]` layout at 640 pixels: four box edges plus 80 class scores over stride 8/16/32, decoded with a confidence threshold and class-wise NMS to source-frame boxes. That contract explains why detection needs box labels, IoU-based evaluation and mAP, and it is the minimum output when a product must know where each object is. It is the default task here; pose, OBB and instance segmentation reuse its boxes.",
+      "related": ["bounding-box", "nms", "map", "image-classification", "output-contract"]
+    },
+    {
+      "id": "object-tracking",
+      "category": "tasks",
+      "term": "Object tracking",
+      "aliases": ["tracking", "IoU tracker", "track ids", "multi-object tracking"],
+      "body": "Object tracking gives detections identities that persist across frames, turning per-frame boxes into trajectories. The runtime uses an IoU tracker: it greedily matches a detection to the same-class track with the highest overlap above 0.3, starts a new id when none matches and keeps an unmatched track for 15 frames. The class check prevents IoU alone from relabelling a truck as a car while keeping its id; the age limit bridges short gaps. It is pure post-processing, with no appearance or motion model, so fast motion and occlusion can swap ids.",
+      "related": ["iou", "post-processing", "object-detection"]
+    },
+    {
+      "id": "obb",
+      "category": "tasks",
+      "term": "Oriented bounding box",
+      "aliases": ["OBB", "oriented box", "rotated box", "rotated bounding box"],
+      "body": "An oriented bounding box adds rotation, so a ship or diagonal crack is enclosed tightly instead of padded with background. The OBB export carries 15 DOTA v1 class scores, the box and one angle in `[1, 20, 8400]`; the decoder rebuilds four corners, un-letterboxes them point by point and suppresses with polygon IoU. The angle is periodic: 179° and −1° describe the same rectangle, and swapping width and height is a quarter-turn, so plain subtraction cannot compare angles. Aerial imagery needs this: axis-aligned boxes overlap heavily, making NMS ambiguous.",
+      "related": ["object-detection", "iou", "aspect-ratio", "bounding-box"]
+    },
+    {
+      "id": "output-contract",
+      "category": "tasks",
+      "term": "Output contract",
+      "aliases": ["output layout", "tensor contract", "output shape", "model contract"],
+      "body": "An output contract fixes what a model returns: tensor shape, axis order, coordinate convention, class order and channel meaning. `[1, 84, 8400]` is a raw one-to-many head of box edges and 80 COCO scores, while `[1, 300, 6]` is a deduplicated end-to-end list; the decoder compares channel count with label count to decide whether objectness exists. The contract is chosen before annotation, because boxes, masks and labels demand different supervision, losses and evaluation. The decoder rejects a shape it cannot classify, so drift fails loudly.",
+      "related": ["decoder", "task-head", "object-detection", "tensor-layout", "acceptance-test"]
+    },
+    {
+      "id": "pose-estimation",
+      "category": "tasks",
+      "term": "Pose estimation",
+      "aliases": ["pose", "keypoint detection", "human pose", "skeleton estimation"],
+      "body": "Pose estimation returns ordered keypoints, normally on a person: the `-pose` export packs a person box, score and 17 COCO keypoints into `[1, 56, 8400]`, each as `x, y, visibility`. Visibility is a confidence that the joint is present and unoccluded, so the overlay drops weak points and their edges. It reuses the detector's boxes and NMS, attaching keypoints to surviving detections, which makes pose a task head rather than a new detector. Jitter between frames is partly a post-processing and resolution effect, not only the model.",
+      "related": ["object-detection", "output-contract", "confidence-threshold"]
+    },
+    {
+      "id": "semantic-segmentation",
+      "category": "tasks",
+      "term": "Semantic segmentation",
+      "aliases": ["semantic seg", "sem", "per-pixel classification", "class map"],
+      "body": "Semantic segmentation assigns a class per pixel and keeps no object identity, so two adjacent pedestrians merge into one region. The YOLO26n template emits `[1, 19, 80, 80]` logits at stride 8; the decoder argmaxes each cell and paints the 19-class Cityscapes palette, while a full-resolution preset can emit `[1, C, 640, 640]`. There is no NMS or per-object confidence; pixel accuracy misleads because background dominates, so mIoU or per-class IoU is the honest metric. It fits when the boundary itself carries the decision, such as drivable area or sky.",
+      "related": ["instance-segmentation", "object-detection", "class-index", "output-contract"]
+    },
+    {
+      "id": "task-head",
+      "category": "tasks",
+      "term": "Task head",
+      "aliases": ["task branch", "task-specific head", "per-task head", "task output layer"],
+      "body": "A task head turns shared features into a specific output: detection boxes, pose keypoints, OBB rotated boxes, segmentation masks or class maps, classification a score distribution and depth a per-pixel map. Backbone and neck stay the same family; the head changes channels, loss and decoder, so one architecture can spawn several tasks without becoming another detector. Each task head is a separate `.tflite` whose manifest `task` selects decoder and expected layout, and a compiled `.pt` carries the same field. The playground swaps them from its task row.",
+      "related": ["backbone", "decoder", "output-contract", "detection-head"]
+    }
+  ]
+}

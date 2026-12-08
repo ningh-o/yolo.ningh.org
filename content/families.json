@@ -1,0 +1,2038 @@
+{
+  "families": [
+    {
+      "id": "v1",
+      "name": "YOLOv1",
+      "year": 2015,
+      "month": "June",
+      "authors": "Joseph Redmon, Santosh Divvala, Ross Girshick, Ali Farhadi",
+      "org": "University of Washington, Allen Institute for AI",
+      "status": "historic",
+      "tagline": "One network, one pass, no region proposals.",
+      "summary": "The first YOLO framed detection as a single regression problem: one convolutional network reads a whole image once and returns bounding boxes with class scores, removing the proposal-and-classify pipeline that dominated 2015 detectors. It traded some localisation accuracy for speed that no region-based method could match.",
+      "paper": {
+        "title": "You Only Look Once: Unified, Real-Time Object Detection",
+        "url": "https://arxiv.org/abs/1506.02640"
+      },
+      "code": "https://github.com/pjreddie/darknet",
+      "license": "Public research code",
+      "highlights": [
+        "Detection is one regression from image pixels to box coordinates and class probabilities.",
+        "The image is divided into a 7 x 7 grid; each cell predicts two boxes and two confidences.",
+        "A single convolutional network is evaluated once per image, with no proposal stage.",
+        "End-to-end training on detection data with a purpose-built sum-squared-error objective.",
+        "45 FPS on a Titan X at 63.4 mAP on VOC 2007, roughly an order of magnitude faster than contemporaneous pipelines."
+      ],
+      "architecture": {
+        "input": "448 x 448 RGB, no anchor priors, 7 x 7 responsibility grid",
+        "backbone": "24 convolutional layers (darknet) followed by two fully connected layers",
+        "neck": "None - the deepest convolutional map feeds the fully connected layers directly",
+        "head": "7 x 7 x 30 tensor: two boxes with confidence plus 20 class scores per cell",
+        "activation": "Leaky ReLU with slope 0.1, linear output on the final layer",
+        "normalization": "None - the original network has no batch normalization and uses dropout in the FC layers",
+        "anchors": "None - width and height are regressed directly as square roots",
+        "anchorMode": "anchor-free",
+        "assignment": "The cell containing the ground-truth centre is responsible; of its two boxes the one with the highest current IoU is trained",
+        "losses": [
+          "Sum-squared error on centre offsets and on sqrt(width), sqrt(height)",
+          "Sum-squared error on box confidence, weighted down for cells without objects",
+          "Sum-squared error on per-cell class probabilities"
+        ],
+        "strides": [64],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "448 x 448 input",
+            "kind": "input",
+            "detail": "Images are resized to 448 x 448. There are no anchors, no feature pyramid and no multi-scale outputs."
+          },
+          {
+            "id": "stem",
+            "label": "7x7/2 conv stem",
+            "kind": "stem",
+            "detail": "64 filters with stride 2 followed by a 2 x 2 max-pool; the network only ever downsamples after this point."
+          },
+          {
+            "id": "darknet",
+            "label": "Darknet conv stack",
+            "kind": "backbone",
+            "detail": "Alternating 1 x 1 reduction layers and 3 x 3 convolutional layers push channels up to 1024 before the classifier head."
+          },
+          {
+            "id": "pooling",
+            "label": "Pooling chain",
+            "kind": "backbone",
+            "detail": "Four 2 x 2 stride-2 max-pools followed by a 3 x 3 stride-2 convolution take 448 down to 7, producing the 7 x 7 grid in which each cell owns one object."
+          },
+          {
+            "id": "fc",
+            "label": "FC 4096 -> 1470",
+            "kind": "head",
+            "detail": "Two fully connected layers reinterpret the flattened 7 x 7 x 1024 map as 7 x 7 x 30 regression outputs."
+          },
+          {
+            "id": "predictor",
+            "label": "7 x 7 predictor",
+            "kind": "head",
+            "detail": "Each cell emits two boxes of (x, y, w, h, confidence) plus 20 class scores; the cell's class distribution is a single softmax, so classes compete."
+          },
+          {
+            "id": "nms",
+            "label": "Class-wise NMS",
+            "kind": "output",
+            "detail": "Confidences are thresholded and suppressed per class; the 98 grid candidates make NMS cheap."
+          }
+        ]
+      },
+      "changes": [
+        "Replaced the region-proposal then classify pipeline with one regression network.",
+        "Removed the separate region proposal and feature-resampling stages entirely.",
+        "Trained detection end-to-end on full images with a single composite loss.",
+        "Made real-time video detection practical: 45 FPS versus a few FPS for accurate region-based detectors."
+      ],
+      "strengths": [
+        "Extremely fast for its generation",
+        "One network, one loss, one forward pass",
+        "Reasons about the whole image, so background errors are comparatively rare"
+      ],
+      "limits": [
+        "Two boxes per cell collapse on small or clustered objects",
+        "Localisation error dominates, especially for unusual aspect ratios",
+        "No batch normalization, and the classifier is resolution-sensitive",
+        "The spatial constraint of one object per cell is a hard ceiling"
+      ],
+      "legacy": "YOLOv1 established single-shot detection as a credible alternative to region proposals; every later family keeps the one-pass framing and only changes how boxes are parameterised, assigned and supervised.",
+      "variants": [
+        {
+          "size": "base",
+          "label": "YOLO",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "63.4 mAP@0.5 on VOC 2007 at 45 FPS on a Titan X; 57.9 mAP@0.5 on VOC 2012."
+        },
+        {
+          "size": "fast",
+          "label": "Fast YOLO",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "52.7 mAP@0.5 on VOC 2007 at 155 FPS on a Titan X; fewer convolutional filters, same output layout."
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO project page",
+          "url": "https://pjreddie.com/darknet/yolo/"
+        },
+        {
+          "label": "Darknet source",
+          "url": "https://github.com/pjreddie/darknet"
+        }
+      ],
+      "metricsNote": "YOLOv1 predates the COCO-val2017 convention: the paper reports PASCAL VOC 2007 mAP@0.5 at 448 px (63.4 for YOLO, 52.7 for Fast YOLO). Parameter counts and FLOPs are not published, and these numbers are not comparable with the COCO val2017 rows of later families."
+    },
+    {
+      "id": "v2",
+      "name": "YOLOv2 / YOLO9000",
+      "year": 2016,
+      "month": "December",
+      "authors": "Joseph Redmon, Ali Farhadi",
+      "org": "University of Washington, Allen Institute for AI",
+      "status": "historic",
+      "tagline": "Better, faster, stronger: anchors, batch norm and 9000 classes.",
+      "summary": "YOLOv2 attacked YOLOv1's weaknesses one at a time: batch normalization everywhere, anchor boxes from k-means clustering, direct location prediction, a passthrough path for fine detail, and high-resolution classifier fine-tuning. YOLO9000 then trained jointly on detection and classification data through WordTree, detecting over 9000 categories.",
+      "paper": {
+        "title": "YOLO9000: Better, Faster, Stronger",
+        "url": "https://arxiv.org/abs/1612.08242"
+      },
+      "code": "https://github.com/pjreddie/darknet",
+      "license": "Public research code",
+      "highlights": [
+        "Batch normalization after every convolutional layer, with dropout removed.",
+        "Anchor boxes sized by k-means on ground-truth dimensions.",
+        "Direct location prediction: sigmoid on the centre offsets (tx, ty) keeps each box's centre inside its own cell.",
+        "A passthrough layer carries 26 x 26 detail into the 13 x 13 prediction map.",
+        "Joint detection and classification training with WordTree yields YOLO9000 over 9000 classes.",
+        "Two-stage training: 224 px classifier, then 448 px fine-tuning before detection."
+      ],
+      "architecture": {
+        "input": "416 x 416 RGB (multi-scale training between 320 and 608), 13 x 13 grid",
+        "backbone": "Darknet-19: 19 convolutional layers with 3 x 3 filters, channel doubling after each pool",
+        "neck": "Passthrough layer: 26 x 26 x 512 split into four quadrants and concatenated into 13 x 13 x 2048",
+        "head": "One convolutional prediction layer, 5 anchors per cell, no fully connected layers",
+        "activation": "Leaky ReLU 0.1 in the network; the sigmoid constrains only the cell offsets (tx, ty), while tw, th and confidence stay linear",
+        "normalization": "Batch normalization after every convolution",
+        "anchors": "5 k-means dimension clusters, applied on a single stride-32 grid",
+        "anchorMode": "anchor-based",
+        "assignment": "A ground-truth box is assigned to the anchor with the best shape IoU in the cell containing its centre",
+        "losses": [
+          "Sum-squared error on sigmoid-encoded box offsets (tx, ty) and log-space (tw, th)",
+          "Sum-squared error on objectness with a background weight",
+          "Sum-squared error on class probabilities (hierarchical softmax during joint YOLO9000 training)"
+        ],
+        "strides": [32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "416 x 416 input",
+            "kind": "input",
+            "detail": "Multi-scale training switches resolution every 10 batches between 320 and 608, so the network learns to run at several sizes."
+          },
+          {
+            "id": "stem",
+            "label": "Darknet-19 stem",
+            "kind": "stem",
+            "detail": "3 x 3 convolutions with batch norm and Leaky ReLU; channels double after each 2 x 2 pooling step."
+          },
+          {
+            "id": "darknet19",
+            "label": "Darknet-19 body",
+            "kind": "backbone",
+            "detail": "19 convolutional layers plus five max-pools take 416 to a 13 x 13 x 1024 map, cheaper than VGG-16 at higher accuracy."
+          },
+          {
+            "id": "passthrough",
+            "label": "Passthrough",
+            "kind": "neck",
+            "detail": "The 26 x 26 x 512 map is reshaped into four 13 x 13 x 512 blocks and concatenated with the deep features, recovering fine-grained localisation cues."
+          },
+          {
+            "id": "head",
+            "label": "5-anchor conv head",
+            "kind": "head",
+            "detail": "A 3 x 3 conv to 1024 followed by a 1 x 1 conv emits 5 x (tx, ty, tw, th, to) plus class scores for every cell."
+          },
+          {
+            "id": "wordtree",
+            "label": "WordTree (YOLO9000)",
+            "kind": "aux",
+            "detail": "The WordTree is built from ImageNet nouns via WordNet, and both the COCO and ImageNet label sets are mapped to synsets, so classification and detection images can be mixed in one training run."
+          },
+          {
+            "id": "nms",
+            "label": "Decode + NMS",
+            "kind": "output",
+            "detail": "Offsets are decoded against the anchors and suppressed per class."
+          }
+        ]
+      },
+      "changes": [
+        "Anchor boxes replace direct width/height regression.",
+        "Batch normalization replaces dropout throughout the network.",
+        "A passthrough layer adds fine spatial detail to the coarse prediction grid.",
+        "High-resolution (448 px) classifier fine-tuning before detection training.",
+        "Joint detection and classification training over a label hierarchy."
+      ],
+      "strengths": [
+        "Anchor priors make box regression much easier to learn",
+        "Batch norm allows higher learning rates and removes other regularisers",
+        "Still fast: 67 FPS on a Titan X at 76.8 mAP on VOC 2007",
+        "The YOLO9000 recipe showed detection can borrow from classification data"
+      ],
+      "limits": [
+        "A single stride-32 grid is still weak on small objects",
+        "Anchor clusters are dataset-specific and need re-running for new data",
+        "Sum-squared error is a crude surrogate for IoU"
+      ],
+      "legacy": "Anchors, batch normalization and multi-scale training became the default toolkit for the next five years of YOLO releases, and the k-means anchor recipe survived until anchors were dropped in v8.",
+      "variants": [
+        {
+          "size": "416",
+          "label": "YOLOv2 @ 416",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "76.8 mAP@0.5 on VOC 2007 at 67 FPS on a Titan X."
+        },
+        {
+          "size": "544",
+          "label": "YOLOv2 @ 544",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "78.6 mAP@0.5 on VOC 2007 at 40 FPS on a Titan X."
+        },
+        {
+          "size": "9000",
+          "label": "YOLO9000",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "19.7 mAP@0.5 on the ImageNet detection validation set (44 of the 200 classes have detection labels) while able to detect over 9000 classes, because it was trained jointly on COCO and ImageNet."
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO9000 project page",
+          "url": "https://pjreddie.com/darknet/yolo9000/"
+        },
+        {
+          "label": "Darknet source",
+          "url": "https://github.com/pjreddie/darknet"
+        }
+      ],
+      "metricsNote": "YOLOv2 reports PASCAL VOC 2007 mAP@0.5, not COCO val2017: 76.8 at 416 px and 78.6 at 544 px. The paper does not publish parameter counts or FLOPs, so both are left null rather than estimated."
+    },
+    {
+      "id": "v3",
+      "name": "YOLOv3",
+      "year": 2018,
+      "month": "April",
+      "authors": "Joseph Redmon, Ali Farhadi",
+      "org": "University of Washington",
+      "status": "historic",
+      "tagline": "Three scales, a stronger backbone, still one pass.",
+      "summary": "YOLOv3 was an incremental but decisive upgrade: a residual Darknet-53 backbone, predictions at three scales, and independent logistic classifiers instead of a softmax. It kept the single-pass speed profile while closing much of the gap to RetinaNet-class detectors.",
+      "paper": {
+        "title": "YOLOv3: An Incremental Improvement",
+        "url": "https://arxiv.org/abs/1804.02767"
+      },
+      "code": "https://github.com/pjreddie/darknet",
+      "license": "Public research code",
+      "highlights": [
+        "Darknet-53 uses residual connections and no pooling, matching ResNet-101 quality with fewer layers.",
+        "Predictions at three scales (strides 32, 16 and 8) for small, medium and large objects.",
+        "Independent logistic classifiers per class replace softmax, allowing overlapping labels.",
+        "Nine k-means anchors, three per scale.",
+        "20+ FPS at 608 px with AP50 comparable to RetinaNet at a fraction of the compute (57.9 vs 57.5 AP50; average AP is 33.0 vs 39.1)."
+      ],
+      "architecture": {
+        "input": "416 x 416 by default (320 to 608 evaluated), anchor-based",
+        "backbone": "Darknet-53: 53 convolutional layers with residual skips and strided convolutions instead of pooling",
+        "neck": "FPN-style upsample-and-concatenate path from stride 32 up to stride 8",
+        "head": "Three anchor-based heads at strides 32, 16 and 8, each predicting objectness and independent class logits",
+        "activation": "Leaky ReLU 0.1",
+        "normalization": "Batch normalization after every convolution",
+        "anchors": "9 clusters, 3 per scale",
+        "anchorMode": "anchor-based",
+        "assignment": "Each ground truth goes to the best-IoU anchor; anchors that are not best but overlap a ground truth by more than 0.5 are ignored (no objectness gradient), and every remaining anchor is a negative",
+        "losses": [
+          "Binary cross-entropy on objectness",
+          "Binary cross-entropy on class logits",
+          "Sum-squared error on box offsets"
+        ],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "416 x 416 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB; the network is fully convolutional, so any size divisible by 32 works."
+          },
+          {
+            "id": "darknet53",
+            "label": "Darknet-53",
+            "kind": "backbone",
+            "detail": "53 convolutional layers including the 1 x 1 stem; residual units and strided convolutions do the downsampling, with no max-pooling anywhere."
+          },
+          {
+            "id": "residual",
+            "label": "Residual unit",
+            "kind": "backbone",
+            "detail": "1 x 1 squeeze, 3 x 3 expand, then add the input back; repeated 1, 2, 8, 8 and 4 times down the stack."
+          },
+          {
+            "id": "upsample",
+            "label": "FPN upsample + concat",
+            "kind": "neck",
+            "detail": "Deep 13 x 13 features are upsampled 2x and concatenated with the 26 x 26 map, then upsampled again into 52 x 52, giving three prediction levels."
+          },
+          {
+            "id": "heads",
+            "label": "3 x anchor heads",
+            "kind": "head",
+            "detail": "Each level predicts 3 boxes of (4 offsets, 1 objectness, 80 class logits); a 1 x 1 conv follows a short 3 x 3 conv stack."
+          },
+          {
+            "id": "loss",
+            "label": "Multi-label supervision",
+            "kind": "head",
+            "detail": "Classes are scored independently, so one box may carry several labels - useful for overlapping categories."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise non-maximum suppression over the three levels."
+          }
+        ]
+      },
+      "changes": [
+        "Single-scale prediction becomes a three-scale pyramid.",
+        "Darknet-19 is replaced by the residual Darknet-53 backbone.",
+        "Softmax classification becomes independent logistic classifiers per class.",
+        "Anchor count grows from 5 on one grid to 9 across three grids.",
+        "Objectness and class losses become binary cross-entropy instead of sum-squared error."
+      ],
+      "strengths": [
+        "Much better small-object recall than v2",
+        "Simple, dependency-free C implementation",
+        "Excellent accuracy per FLOP at 320 to 416 px"
+      ],
+      "limits": [
+        "Anchors are still hand-clustered per dataset",
+        "Box regression uses sum-squared error rather than an IoU objective",
+        "The training code of that era is thin compared with later frameworks"
+      ],
+      "legacy": "YOLOv3 stayed the default 'classic' detector for years and is still the baseline that many papers compare against; its three-level anchor head survived unchanged through v4 and v5.",
+      "variants": [
+        {
+          "size": "320",
+          "label": "YOLOv3 @ 320",
+          "paramsM": null,
+          "gflops": 38.97,
+          "map5095": 28.2
+        },
+        {
+          "size": "416",
+          "label": "YOLOv3 @ 416",
+          "paramsM": null,
+          "gflops": 65.86,
+          "map5095": 31.0
+        },
+        {
+          "size": "608",
+          "label": "YOLOv3 @ 608",
+          "paramsM": null,
+          "gflops": 140.69,
+          "map5095": 33.0
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO project page",
+          "url": "https://pjreddie.com/darknet/yolo/"
+        },
+        {
+          "label": "Darknet source",
+          "url": "https://github.com/pjreddie/darknet"
+        }
+      ],
+      "metricsNote": "COCO AP@50-95 as reported in the YOLOv3 paper at 320, 416 and 608 px. The paper's comparison table is borrowed from the Focal Loss paper (Lin et al.), i.e. COCO test-dev 2017 rather than val2017, so these rows are not directly comparable with v5 and later. Parameters are not published; the Darknet project page lists FLOPs of 38.97, 65.86 and 140.69 Bn at 320, 416 and 608 px."
+    },
+    {
+      "id": "v4",
+      "name": "YOLOv4",
+      "year": 2020,
+      "month": "April",
+      "authors": "Alexey Bochkovskiy, Chien-Yao Wang, Hong-Yuan Mark Liao",
+      "org": "Academia Sinica (IIS), with independent researcher Alexey Bochkovskiy",
+      "status": "legacy",
+      "tagline": "A bag of freebies and specials, tuned for one consumer GPU.",
+      "summary": "YOLOv4 was an engineering synthesis: it combined CSPDarknet53, SPP, PANet, Mish, mosaic augmentation, self-adversarial training, CmBN, DropBlock and CIoU loss into a detector trainable on a single 1080 Ti or 2080 Ti. It reached 43.5 AP at about 65 FPS on a V100 while remaining reproducible outside large labs.",
+      "paper": {
+        "title": "YOLOv4: Optimal Speed and Accuracy of Object Detection",
+        "url": "https://arxiv.org/abs/2004.10934"
+      },
+      "code": "https://github.com/AlexeyAB/darknet",
+      "license": "Public research code",
+      "highlights": [
+        "CSPDarknet53 backbone with cross-stage partial connections reduces duplicated gradients.",
+        "SPP block plus PANet neck aggregate spatial and semantic information.",
+        "Mosaic four-image augmentation and self-adversarial training broaden the data distribution.",
+        "CIoU loss replaces sum-squared box error; DropBlock and label smoothing regularise.",
+        "43.5 AP at 65 FPS on a V100, twice as fast as EfficientDet at comparable accuracy.",
+        "The paper ablates each design choice, so the recipe is auditable rather than folklore."
+      ],
+      "architecture": {
+        "input": "416, 512 or 608 RGB, anchor-based, mosaic and SAT augmentation during training",
+        "backbone": "CSPDarknet53 (Darknet-53 split into cross-stage partial stages) followed by a 5 x 5 / 9 x 9 / 13 x 13 SPP block",
+        "neck": "PANet top-down plus bottom-up aggregation, with Mish and CmBN",
+        "head": "YOLOv3-style anchor head at three scales with the grid-sensitivity fix and IoU-threshold multi-anchor matching",
+        "activation": "Mish in the backbone and neck",
+        "normalization": "Cross mini-Batch Normalization (CmBN) collecting statistics across a mini-batch window",
+        "anchors": "9 clusters, 3 per level, with several anchors trained per ground truth when IoU exceeds a threshold",
+        "anchorMode": "anchor-based",
+        "assignment": "Best-IoU anchor plus any anchor above the IoU threshold, with a grid-sensitivity correction on the sigmoid",
+        "losses": ["Binary cross-entropy on objectness", "Binary cross-entropy on class scores", "CIoU box regression"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "608 x 608 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB with mosaic (four images) and self-adversarial augmentation during training only."
+          },
+          {
+            "id": "stem",
+            "label": "CSPDarknet53 stem",
+            "kind": "stem",
+            "detail": "3 x 3 strided convolutions replace pooling so the receptive field grows inside the convolution stack."
+          },
+          {
+            "id": "csp",
+            "label": "CSP residual block",
+            "kind": "backbone",
+            "detail": "The input is split; one half passes through 1 x 1 / 3 x 3 convolutions and is concatenated back, cutting duplicated gradient information."
+          },
+          {
+            "id": "spp",
+            "label": "SPP (5, 9, 13)",
+            "kind": "neck",
+            "detail": "Max-pooling with three kernels, concatenated with the input: a 2.7 AP50 gain for roughly 0.5 percent more compute."
+          },
+          {
+            "id": "pan",
+            "label": "PANet + CmBN",
+            "kind": "neck",
+            "detail": "Top-down semantics followed by bottom-up localisation; batch statistics are collected across a window of mini-batches instead of one."
+          },
+          {
+            "id": "head",
+            "label": "3 x anchor head",
+            "kind": "head",
+            "detail": "The YOLOv3 head with the sigmoid multiplied by more than 1.0 so that grid-edge objects remain learnable."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise suppression; an IoU-thresholded multi-anchor loss keeps several positive anchors per object."
+          }
+        ]
+      },
+      "changes": [
+        "CSP splits and SPP are added to the Darknet-53 backbone.",
+        "A PANet neck joins the FPN top-down path.",
+        "Mish replaces Leaky ReLU as the main activation.",
+        "CIoU replaces sum-squared box regression.",
+        "Mosaic, SAT, CmBN and DropBlock enter the training recipe."
+      ],
+      "strengths": [
+        "Trainable on a single 8 to 16 GB consumer GPU",
+        "Very strong accuracy per FLOP for its generation",
+        "The paper documents every ablation, so the recipe is auditable"
+      ],
+      "limits": [
+        "A very large hyper-parameter surface to reproduce exactly",
+        "IoU-threshold anchor matching is brittle across datasets",
+        "C implementation and tooling, superseded by the PyTorch ecosystem",
+        "Mosaic-style heavy augmentation needs long schedules"
+      ],
+      "legacy": "YOLOv4 is the last mainstream Darknet-lineage release; its bag of freebies became the baseline training recipe that YOLOv5 productised.",
+      "variants": [
+        {
+          "size": "416",
+          "label": "YOLOv4 @ 416",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": 41.2
+        },
+        {
+          "size": "512",
+          "label": "YOLOv4 @ 512",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": 43.0
+        },
+        {
+          "size": "608",
+          "label": "YOLOv4 @ 608",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": 43.5
+        }
+      ],
+      "sources": [
+        {
+          "label": "Darknet (YOLOv4) repository",
+          "url": "https://github.com/AlexeyAB/darknet"
+        }
+      ],
+      "metricsNote": "COCO AP@50-95 at 416, 512 and 608 px as reported in the YOLOv4 paper, which evaluates on COCO test-dev 2017 rather than val2017. The paper does not publish parameter counts or FLOPs for YOLOv4; later comparisons (for example the YOLOv7 paper, Table 1) re-report it at 64.4 M parameters and 142.8 GFLOPs at 640 px."
+    },
+    {
+      "id": "v5",
+      "name": "YOLOv5",
+      "year": 2020,
+      "month": "May",
+      "authors": "Glenn Jocher et al.",
+      "org": "Ultralytics",
+      "status": "legacy",
+      "tagline": "One repository, every deployment target.",
+      "summary": "YOLOv5 turned detection research into a product: a clean PyTorch codebase, a family of carefully scaled checkpoints, export to ONNX/TensorRT/CoreML, and a training loop that practitioners could actually operate. It became the reference implementation for a generation of applied vision teams.",
+      "code": "https://github.com/ultralytics/yolov5",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "A single YAML model description scales from nano to extra-large.",
+        "Strong augmentation recipe (mosaic, copy-paste, HSV, mixup) and autoloader tuning.",
+        "Export pipeline for ONNX, TorchScript, TensorRT, CoreML and TFLite.",
+        "Anchor-based, three-level PANet head with objectness.",
+        "Made deployment-grade training accessible outside research labs."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-based assignment",
+        "backbone": "CSPDarknet53 with Focus / Conv stems and C3 blocks",
+        "neck": "SPPF followed by a PANet top-down + bottom-up path",
+        "head": "Three anchor-based detection heads at strides 8, 16 and 32",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "Nine learned anchors, three per output level",
+        "anchorMode": "anchor-based",
+        "assignment": "Shape-ratio anchor matching (wh ratio below a threshold) with +/-0.5 cross-grid neighbour expansion",
+        "losses": ["BCE objectness", "BCE classification", "CIoU box regression"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "RGB, letterboxed to a multiple of 32."
+          },
+          {
+            "id": "focus",
+            "label": "Focus / stem",
+            "kind": "stem",
+            "detail": "Space-to-depth style downsampling in early releases; later replaced by a 6 x 6 convolution that is cheaper to export."
+          },
+          {
+            "id": "c3",
+            "label": "C3 x N",
+            "kind": "backbone",
+            "detail": "Cross Stage Partial blocks split channels, run bottlenecks on one branch, then merge."
+          },
+          {
+            "id": "sppf",
+            "label": "SPPF",
+            "kind": "neck",
+            "detail": "Serial max-pooling at 5, 9 and 13 receptive fields with a much cheaper cost than SPP."
+          },
+          {
+            "id": "pan",
+            "label": "PANet",
+            "kind": "neck",
+            "detail": "Top-down semantics followed by bottom-up localisation."
+          },
+          {
+            "id": "head",
+            "label": "3 x anchor head",
+            "kind": "head",
+            "detail": "Each level predicts (cx, cy, w, h), objectness and 80 class scores for three anchors."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise non-maximum suppression at inference."
+          }
+        ]
+      },
+      "changes": [
+        "Packaged the Darknet lineage in idiomatic PyTorch with a YAML model registry.",
+        "Introduced scalable width/depth multipliers across five checkpoint sizes.",
+        "SPPF made the spatial pyramid cheap enough for edge devices.",
+        "Set the modern baseline for augmentation, EMA and cosine schedules in applied detection."
+      ],
+      "strengths": ["Mature tooling and exports", "Excellent small-model baselines", "Huge community footprint"],
+      "limits": [
+        "Anchor tuning is dataset-sensitive",
+        "Older heads trail modern label assignment",
+        "Training code has moved on to Ultralytics YOLO"
+      ],
+      "legacy": "YOLOv5 is the version most production teams actually shipped. Its engineering conventions - YAML models, letterboxing, export scripts - shaped everything that followed.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv5n",
+          "paramsM": 1.9,
+          "gflops": 4.5,
+          "map5095": 28.0
+        },
+        {
+          "size": "s",
+          "label": "YOLOv5s",
+          "paramsM": 7.2,
+          "gflops": 16.5,
+          "map5095": 37.4
+        },
+        {
+          "size": "m",
+          "label": "YOLOv5m",
+          "paramsM": 21.2,
+          "gflops": 49.0,
+          "map5095": 45.4
+        },
+        {
+          "size": "l",
+          "label": "YOLOv5l",
+          "paramsM": 46.5,
+          "gflops": 109.1,
+          "map5095": 49.0
+        },
+        {
+          "size": "x",
+          "label": "YOLOv5x",
+          "paramsM": 86.7,
+          "gflops": 205.7,
+          "map5095": 50.7
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv5 documentation",
+          "url": "https://docs.ultralytics.com/models/yolov5/"
+        },
+        {
+          "label": "YOLOv5 repository",
+          "url": "https://github.com/ultralytics/yolov5"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px, original anchor-based YOLOv5 release, single model and single scale. The runnable browser checkpoints are the anchor-free YOLOv5u variants."
+    },
+    {
+      "id": "v6",
+      "name": "YOLOv6",
+      "year": 2022,
+      "month": "June",
+      "authors": "Chuyi Li, Lulu Li, Hongliang Jiang, Kaiheng Weng et al.",
+      "org": "Meituan",
+      "status": "legacy",
+      "tagline": "Industrial deployment first: re-parameterised and quantisation-friendly.",
+      "summary": "YOLOv6 was designed around deployment cost rather than benchmark fashion: a RepVGG-style backbone that folds into plain 3 x 3 convolutions at inference, a bidirectional-concatenation neck, an efficient decoupled head, and an anchor-free anchor-point assignment. Its quantised small model was the fastest credible COCO detector of its release window.",
+      "paper": {
+        "title": "YOLOv6: A Single-Stage Object Detection Framework for Industrial Applications",
+        "url": "https://arxiv.org/abs/2209.02976"
+      },
+      "code": "https://github.com/meituan/YOLOv6",
+      "license": "GPL-3.0",
+      "highlights": [
+        "EfficientRep backbone built from RepVGG-style blocks that fold into single 3 x 3 convolutions.",
+        "Rep-PAN neck with a bidirectional concatenation (BiC) module for cheaper cross-scale fusion.",
+        "Efficient decoupled head: a 3 x 3 convolution plus a 1 x 1 output for each of classification and regression.",
+        "Anchor-free anchor-point paradigm with TAL assignment; SimOTA was only used in the first release.",
+        "Self-distillation lifts the medium and large models without changing inference cost.",
+        "Quantised YOLOv6-S runs at 869 FPS on a T4 at batch size 32 with TensorRT 8, a deployment result rather than a research one."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-free",
+        "backbone": "EfficientRep: RepVGG-style RepBlocks with ReLU (CSPStackRep for M and L in the v3.0 report)",
+        "neck": "Rep-PAN with bidirectional concatenation (BiC) fusion",
+        "head": "Efficient decoupled head: a 3 x 3 convolution and a 1 x 1 output per branch, with no shared trunk",
+        "activation": "ReLU in the re-parameterised backbone, SiLU in neck and head",
+        "normalization": "BatchNorm, folded into the convolutions after re-parameterisation",
+        "anchors": "None - anchor points on three strides (anchor-aided training assists the transition from anchors)",
+        "anchorMode": "anchor-free",
+        "assignment": "TAL, warmed up with ATSS for the first epochs",
+        "losses": [
+          "VariFocal classification loss",
+          "SIoU regression for N, GIoU for M and L",
+          "DFL regression on M and L only"
+        ],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB with mosaic augmentation; no anchors are predicted anywhere in the network."
+          },
+          {
+            "id": "stem",
+            "label": "RepBlock stem",
+            "kind": "stem",
+            "detail": "A strided 3 x 3 convolution followed by RepBlocks; the stem itself is re-parameterisable."
+          },
+          {
+            "id": "repblock",
+            "label": "RepBlock (train / deploy)",
+            "kind": "backbone",
+            "detail": "3 x 3 and 1 x 1 branches are trained together and folded into one 3 x 3 convolution, so inference sees a plain VGG-style stack."
+          },
+          {
+            "id": "bic",
+            "label": "BiC fusion",
+            "kind": "neck",
+            "detail": "The bidirectional concatenation module joins the top-down and bottom-up features: it concatenates the two inputs, runs a convolution, and splits the result back into both paths so each direction receives the other's information."
+          },
+          {
+            "id": "reppan",
+            "label": "Rep-PAN + BiC",
+            "kind": "neck",
+            "detail": "Top-down and bottom-up paths are fused with a bidirectional concatenation that keeps both directions cheap."
+          },
+          {
+            "id": "head",
+            "label": "Efficient decoupled head",
+            "kind": "head",
+            "detail": "Separate classification and box branches, each a 3 x 3 convolution followed by a 1 x 1 output, with an anchor-point grid per stride."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise suppression; the quantised pipeline includes a quantised NMS for the reported latency."
+          }
+        ]
+      },
+      "changes": [
+        "RepVGG re-parameterisation replaces the ELAN/CSP stack.",
+        "Anchor-based heads become an anchor-free anchor-point head.",
+        "SimOTA assignment becomes TAL with an ATSS warm-up.",
+        "VariFocal and SIoU/GIoU replace BCE and CIoU.",
+        "Self-distillation is added for the medium and large scales."
+      ],
+      "strengths": [
+        "Very low latency on T4 with TensorRT",
+        "Quantisation-aware by design",
+        "Clean export and serving story for industrial teams"
+      ],
+      "limits": [
+        "RepVGG blocks assume hardware that likes dense 3 x 3 convolutions",
+        "DFL only on medium and large sizes makes the head inconsistent across scales",
+        "Smaller community than the Ultralytics families"
+      ],
+      "legacy": "YOLOv6 put re-parameterisation and deployment latency on the YOLO agenda; BiC and anchor-aided training reappear in later edge-focused designs.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv6-N",
+          "paramsM": 4.3,
+          "gflops": 11.1,
+          "map5095": 35.9
+        },
+        {
+          "size": "s",
+          "label": "YOLOv6-S",
+          "paramsM": 17.2,
+          "gflops": 44.2,
+          "map5095": 43.5
+        },
+        {
+          "size": "m",
+          "label": "YOLOv6-M",
+          "paramsM": 34.3,
+          "gflops": 82.2,
+          "map5095": 49.5,
+          "note": "Uses self-distillation."
+        },
+        {
+          "size": "l",
+          "label": "YOLOv6-L",
+          "paramsM": 58.5,
+          "gflops": 144.0,
+          "map5095": 52.5,
+          "note": "Uses self-distillation."
+        },
+        {
+          "size": "l-relu",
+          "label": "YOLOv6-L-ReLU",
+          "paramsM": 58.5,
+          "gflops": 144.0,
+          "map5095": 51.7,
+          "note": "ReLU instead of SiLU; faster in TensorRT FP16."
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv6 repository",
+          "url": "https://github.com/meituan/YOLOv6"
+        },
+        {
+          "label": "YOLOv6 documentation",
+          "url": "https://docs.ultralytics.com/models/yolov6/"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px from the YOLOv6 v0.2.0 release table (September 2022), not the v3.0 report: 300 epochs, no external data, no distillation except where noted, TensorRT FP16 latency on a Tesla T4. The v3.0 report (January 2023) supersedes these with 37.0, 44.3, 49.1 and 51.8 AP for N, S, M and L, the figures later papers cite."
+    },
+    {
+      "id": "v7",
+      "name": "YOLOv7",
+      "year": 2022,
+      "month": "July",
+      "authors": "Chien-Yao Wang, Alexey Bochkovskiy, Hong-Yuan Mark Liao",
+      "org": "Academia Sinica, Institute of Information Science",
+      "status": "legacy",
+      "tagline": "Trainable bag-of-freebies that costs nothing at inference.",
+      "summary": "YOLOv7 concentrated on training-time structure: E-ELAN blocks that scale depth without breaking gradient paths, a fine lead head whose predictions guide the label assignment for both itself and a coarser auxiliary head that is discarded at inference, and re-parameterisation planned before training so that implicit knowledge folds into ordinary convolutions. At release it was the most accurate real-time detector above 30 FPS.",
+      "paper": {
+        "title": "YOLOv7: Trainable bag-of-freebies sets new state-of-the-art for real-time object detectors",
+        "url": "https://arxiv.org/abs/2207.02696"
+      },
+      "code": "https://github.com/WongKinYiu/yolov7",
+      "license": "GPL-3.0",
+      "highlights": [
+        "E-ELAN extends ELAN with expand, shuffle and merge cardinality while keeping gradient paths intact.",
+        "A fine lead head guides label assignment for itself and a coarser auxiliary head, which is discarded at inference.",
+        "Planned re-parameterisation plus implicit knowledge folds into ordinary convolutions at export.",
+        "Trained from scratch: no ImageNet pretraining is used for the reported models.",
+        "51.2 AP with 36.9 M parameters; YOLOv7-X reaches 52.9 AP, E6E 56.8 AP at 1280 px."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB (1280 for W6/D6/E6/E6E), anchor-based",
+        "backbone": "E-ELAN plus CBS and MPConv stages, trained from scratch",
+        "neck": "PAN-like aggregation with E-ELAN blocks and MPConv downsampling",
+        "head": "Anchor-based YOLOR-style head with an auxiliary training head, at strides 8, 16 and 32",
+        "activation": "SiLU (Leaky ReLU in YOLOv7-tiny)",
+        "normalization": "BatchNorm, folded into the preceding convolution after re-parameterisation",
+        "anchors": "Anchor-based, three per level, with an anchor-free 'YOLOv7 AF' variant",
+        "anchorMode": "anchor-based",
+        "assignment": "Coarse-to-fine lead-head guided assignment built on task-aligned learning",
+        "losses": [
+          "Binary cross-entropy on the assignment/objectness score",
+          "Binary cross-entropy on classification",
+          "CIoU box regression"
+        ],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB; the W6 family uses 1280 px for high-resolution inference."
+          },
+          {
+            "id": "eelan",
+            "label": "E-ELAN block",
+            "kind": "backbone",
+            "detail": "Built from CBS units (convolution, BatchNorm, SiLU). Branch groups are expanded and shuffled, then merged; an extra branch at every stage keeps the shortest gradient path from being diluted by depth."
+          },
+          {
+            "id": "mpconv",
+            "label": "MPConv downsample",
+            "kind": "backbone",
+            "detail": "A max-pool branch and a strided convolution branch are concatenated, halving resolution without discarding either signal."
+          },
+          {
+            "id": "pan",
+            "label": "PAN aggregation",
+            "kind": "neck",
+            "detail": "Top-down and bottom-up passes built from E-ELAN blocks, so the neck scales with the backbone."
+          },
+          {
+            "id": "aux",
+            "label": "Auxiliary head (training only)",
+            "kind": "aux",
+            "detail": "The fine lead head's predictions produce the assignment for both itself and this coarser auxiliary head; the auxiliary head is deleted before export."
+          },
+          {
+            "id": "head",
+            "label": "3 x anchor head",
+            "kind": "head",
+            "detail": "Anchor-based prediction with implicit-knowledge vectors that fold into adjacent convolution weights."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise suppression on the fine head's outputs."
+          }
+        ]
+      },
+      "changes": [
+        "E-ELAN replaces the plain ELAN block.",
+        "An auxiliary head with lead-guided assignment is added during training only.",
+        "Implicit knowledge and re-parameterisation are planned before training instead of after.",
+        "The reference models are trained from scratch without ImageNet weights."
+      ],
+      "strengths": [
+        "Best accuracy per latency at release",
+        "Tiny variant runs at 416 px on edge GPUs",
+        "Scales cleanly to 1280 px with the W6/D6/E6E family"
+      ],
+      "limits": [
+        "The reference models are anchor-based",
+        "Scaling definitions are spread across many config files",
+        "Research-grade codebase, less productised than Ultralytics"
+      ],
+      "legacy": "YOLOv7's training-only auxiliary supervision became the direct ancestor of YOLOv9's programmable gradient information, and its re-parameterisation discipline is still standard practice.",
+      "variants": [
+        {
+          "size": "tiny",
+          "label": "YOLOv7-tiny",
+          "paramsM": 6.2,
+          "gflops": 5.8,
+          "map5095": 35.2,
+          "note": "416 px, edge-GPU oriented."
+        },
+        {
+          "size": "base",
+          "label": "YOLOv7",
+          "paramsM": 36.9,
+          "gflops": 104.7,
+          "map5095": 51.2
+        },
+        {
+          "size": "x",
+          "label": "YOLOv7-X",
+          "paramsM": 71.3,
+          "gflops": 189.9,
+          "map5095": 52.9
+        },
+        {
+          "size": "e6",
+          "label": "YOLOv7-E6",
+          "paramsM": 97.2,
+          "gflops": 515.2,
+          "map5095": 55.9,
+          "note": "1280 px input."
+        },
+        {
+          "size": "e6e",
+          "label": "YOLOv7-E6E",
+          "paramsM": 151.7,
+          "gflops": 843.2,
+          "map5095": 56.8,
+          "note": "1280 px input, E-ELAN everywhere."
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv7 repository",
+          "url": "https://github.com/WongKinYiu/yolov7"
+        },
+        {
+          "label": "YOLOv7 documentation",
+          "url": "https://docs.ultralytics.com/models/yolov7/"
+        }
+      ],
+      "metricsNote": "COCO val2017 from Table 1 of the paper, single model and single scale: YOLOv7-tiny at 416 px, E6/E6E at 1280 px, everything else at 640 px. No test-time augmentation is included in these numbers."
+    },
+    {
+      "id": "v8",
+      "name": "YOLOv8",
+      "year": 2023,
+      "month": "January",
+      "authors": "Glenn Jocher, Ayush Chaurasia, Jing Qiu",
+      "org": "Ultralytics",
+      "status": "supported",
+      "tagline": "Anchor-free, task-general, and one API for everything.",
+      "summary": "YOLOv8 removed anchors, moved to a decoupled anchor-free head with Task-Aligned Assignment, and widened the product from detection to segmentation, pose and classification. It is the version that made 'YOLO' a general vision API rather than a detector recipe.",
+      "code": "https://github.com/ultralytics/ultralytics",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "Anchor-free decoupled head: classification and box regression no longer share a branch.",
+        "Task-Aligned Assigner replaces IoU-based anchor matching.",
+        "C2f blocks balance gradient flow and parameter count.",
+        "Distribution Focal Loss for box regression.",
+        "One CLI/model API for detect, segment, classify, pose and track."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-free",
+        "backbone": "CSPDarknet with C2f blocks and a 3 x 3 stem",
+        "neck": "SPPF + PANet with C2f feature fusion",
+        "head": "Decoupled anchor-free heads at strides 8, 16 and 32; the class score is the confidence, there is no objectness branch",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "None - boxes are predicted as distances from each feature-map point",
+        "anchorMode": "anchor-free",
+        "assignment": "Task-Aligned Assigner combining classification confidence and IoU",
+        "losses": [
+          "BCE classification (this score is also the confidence)",
+          "CIoU box regression",
+          "Distribution Focal Loss over 16 bins per box side"
+        ],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB image."
+          },
+          {
+            "id": "stem",
+            "label": "3x3 stem",
+            "kind": "stem",
+            "detail": "Two strided convolutions replace the Focus layer."
+          },
+          {
+            "id": "c2f",
+            "label": "C2f x N",
+            "kind": "backbone",
+            "detail": "Cross Stage Partial with two convolutions and a split; richer gradient flow than C3."
+          },
+          {
+            "id": "sppf",
+            "label": "SPPF",
+            "kind": "neck",
+            "detail": "Max-pool pyramid over the deepest feature map."
+          },
+          {
+            "id": "pan",
+            "label": "PANet",
+            "kind": "neck",
+            "detail": "Top-down + bottom-up fusion across P3/P4/P5."
+          },
+          {
+            "id": "head",
+            "label": "Decoupled head",
+            "kind": "head",
+            "detail": "Separate classification and box branches, no objectness, DFL over 16 bins per side."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise NMS; end-to-end variants can fold it into the graph."
+          }
+        ]
+      },
+      "changes": [
+        "Anchors removed; heads predict distances from each feature point.",
+        "Decoupled classification and regression branches.",
+        "TAL assignment and DFL regression replace anchor matching and CIoU-only loss.",
+        "C2f replaces C3 for a better accuracy/parameter trade-off.",
+        "Unified training API across tasks."
+      ],
+      "strengths": ["Excellent accuracy per FLOP", "Task coverage beyond detection", "Clean Python API and exports"],
+      "limits": [
+        "Still needs NMS at inference",
+        "TAL adds assignment complexity",
+        "AGPL licensing constrains some products"
+      ],
+      "legacy": "YOLOv8 is the de facto baseline for new applied detection projects and the starting point most subsequent Ultralytics releases evolve from.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv8n",
+          "paramsM": 3.2,
+          "gflops": 8.7,
+          "map5095": 37.3
+        },
+        {
+          "size": "s",
+          "label": "YOLOv8s",
+          "paramsM": 11.2,
+          "gflops": 28.6,
+          "map5095": 44.9
+        },
+        {
+          "size": "m",
+          "label": "YOLOv8m",
+          "paramsM": 25.9,
+          "gflops": 78.9,
+          "map5095": 50.2
+        },
+        {
+          "size": "l",
+          "label": "YOLOv8l",
+          "paramsM": 43.7,
+          "gflops": 165.1,
+          "map5095": 52.9
+        },
+        {
+          "size": "x",
+          "label": "YOLOv8x",
+          "paramsM": 68.2,
+          "gflops": 257.8,
+          "map5095": 53.9
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv8 documentation",
+          "url": "https://docs.ultralytics.com/models/yolov8/"
+        },
+        {
+          "label": "Ultralytics repository",
+          "url": "https://github.com/ultralytics/ultralytics"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px, as published by Ultralytics for the detection checkpoints."
+    },
+    {
+      "id": "v9",
+      "name": "YOLOv9",
+      "year": 2024,
+      "month": "February",
+      "authors": "Chien-Yao Wang, I-Hau Yeh, Hong-Yuan Mark Liao",
+      "org": "Academia Sinica, National Taipei University of Technology",
+      "status": "legacy",
+      "tagline": "Learning what you want to learn: gradient paths, not just blocks.",
+      "summary": "YOLOv9 argues that deep networks lose the information a loss function needs. Its answer is programmable gradient information: an auxiliary reversible branch plus multi-level auxiliary losses, paired with GELAN, a block-agnostic aggregation network. The result trains from scratch and beats models that rely on ImageNet pretraining.",
+      "paper": {
+        "title": "YOLOv9: Learning What You Want to Learn Using Programmable Gradient Information",
+        "url": "https://arxiv.org/abs/2402.13616"
+      },
+      "code": "https://github.com/WongKinYiu/yolov9",
+      "license": "GPL-3.0",
+      "highlights": [
+        "Programmable Gradient Information: an auxiliary reversible branch delivers undistorted input information to the loss.",
+        "Multi-level auxiliary losses supervise the auxiliary branch and are removed at inference.",
+        "GELAN generalises ELAN and CSPNet into one block-agnostic aggregation design.",
+        "Anchor-free head with DFL, lead-head guided assignment inherited from YOLOv7 AF.",
+        "Better parameter efficiency than YOLOv8: YOLOv9-C reaches 53.0 AP with 25.3 M parameters.",
+        "All reported models are trained from scratch, without ImageNet classifier weights."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-free",
+        "backbone": "GELAN: RepNCSPELAN4 blocks with ADown downsampling and a simplified stem",
+        "neck": "PAN built from GELAN blocks plus an SPPELAN spatial pyramid",
+        "head": "Anchor-free head at strides 8, 16 and 32, with a DFL regression branch",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "None",
+        "anchorMode": "anchor-free",
+        "assignment": "Lead-head guided task-aligned assignment; the auxiliary branch is supervised with the same assigner",
+        "losses": ["BCE classification", "CIoU box regression", "DFL on box regression"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB with mosaic and mixup; no pretrained weights are loaded."
+          },
+          {
+            "id": "gelan",
+            "label": "RepNCSPELAN4 (GELAN)",
+            "kind": "backbone",
+            "detail": "The stack opens with two strided convolutions and dives straight into GELAN stages. A CSP split feeds a stack of RepConv blocks in an ELAN aggregation pattern; any computational block can be dropped into the template."
+          },
+          {
+            "id": "adown",
+            "label": "ADown",
+            "kind": "backbone",
+            "detail": "Average-pool and max-pool branches are concatenated and merged by a convolution, which preserves more information than a single strided convolution."
+          },
+          {
+            "id": "sppelan",
+            "label": "SPPELAN",
+            "kind": "neck",
+            "detail": "Spatial pyramid pooling expressed with GELAN blocks so the receptive field grows without a separate block family."
+          },
+          {
+            "id": "pgi",
+            "label": "PGI auxiliary branch",
+            "kind": "aux",
+            "detail": "A reversible path plus auxiliary detection heads supplies reliable gradients during training; inference keeps only the main branch."
+          },
+          {
+            "id": "head",
+            "label": "Anchor-free head",
+            "kind": "head",
+            "detail": "Distance-based box prediction with DFL bins, one head per stride."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise suppression of decoded boxes."
+          }
+        ]
+      },
+      "changes": [
+        "ELAN aggregation becomes GELAN, with CSP blocks and arbitrary computational units.",
+        "Adds PGI: an auxiliary reversible branch with multi-level auxiliary losses.",
+        "Downsampling is simplified with ADown.",
+        "The anchor-free prediction head is simplified relative to YOLOv7 AF.",
+        "Models are trained from scratch instead of from ImageNet weights."
+      ],
+      "strengths": [
+        "Excellent parameter efficiency at every scale",
+        "Train-from-scratch results beat many pretrained baselines",
+        "GELAN is architecture-agnostic and easy to re-parameterise"
+      ],
+      "limits": [
+        "The auxiliary branch costs extra training memory and time",
+        "No deployment tooling comparable to the Ultralytics stack",
+        "Scaling factors are documented thinly outside the appendix"
+      ],
+      "legacy": "PGI showed that training-time gradient design can substitute for pretraining, and GELAN blocks keep appearing in later community architectures.",
+      "variants": [
+        {
+          "size": "s",
+          "label": "YOLOv9-S",
+          "paramsM": 7.1,
+          "gflops": 26.4,
+          "map5095": 46.8
+        },
+        {
+          "size": "m",
+          "label": "YOLOv9-M",
+          "paramsM": 20.0,
+          "gflops": 76.3,
+          "map5095": 51.4
+        },
+        {
+          "size": "c",
+          "label": "YOLOv9-C",
+          "paramsM": 25.3,
+          "gflops": 102.1,
+          "map5095": 53.0
+        },
+        {
+          "size": "e",
+          "label": "YOLOv9-E",
+          "paramsM": 57.3,
+          "gflops": 189.0,
+          "map5095": 55.6
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv9 repository",
+          "url": "https://github.com/WongKinYiu/yolov9"
+        },
+        {
+          "label": "YOLOv9 documentation",
+          "url": "https://docs.ultralytics.com/models/yolov9/"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px from the YOLOv9 repository README, not Table 1 of the paper: 500 epochs, trained from scratch with no external data. The paper's appendix Table 3 lists slightly different figures (S 7.2 M / 26.7 G, M 20.1 / 76.8, C 25.5 / 102.8, E 58.1 / 192.5). The repository also ships a T size that the paper does not report, so it is omitted here."
+    },
+    {
+      "id": "v10",
+      "name": "YOLOv10",
+      "year": 2024,
+      "month": "May",
+      "authors": "Ao Wang, Hui Chen, Lihao Liu, Kai Chen, Zijia Lin, Jungong Han, Guiguang Ding",
+      "org": "Tsinghua University",
+      "status": "legacy",
+      "tagline": "NMS-free by consistent dual assignments.",
+      "summary": "YOLOv10 targets the two costs that earlier YOLO releases accepted: post-processing and head redundancy. It trains a one-to-many head together with a one-to-one head so inference needs no NMS, and redesigns blocks by rank analysis into compact inverted bottlenecks with partial self-attention where it pays off.",
+      "paper": {
+        "title": "YOLOv10: Real-Time End-to-End Object Detection",
+        "url": "https://arxiv.org/abs/2405.14458"
+      },
+      "code": "https://github.com/THU-MIG/yolov10",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "Consistent dual assignments: dense supervision while training, one-to-one matching for NMS-free inference.",
+        "The one-to-one head outputs a fixed 300 predictions, so latency is deterministic.",
+        "Rank-guided block design replaces redundant stages with compact inverted bottlenecks (CIB).",
+        "Large-kernel depthwise convolution for N and S, partial self-attention (PSA) on the deepest stage.",
+        "1.8x faster than RT-DETR-R18 at comparable AP; YOLOv10-B has 46% lower latency than YOLOv9-C at 52.5 AP.",
+        "Six scales from N to X, all reporting end-to-end accuracy."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-free, NMS-free inference",
+        "backbone": "CSPNet-style stages with CIB blocks chosen by intrinsic-rank analysis",
+        "neck": "PAN with CIB fusion and a PSA attention stage",
+        "head": "Dual decoupled heads: one-to-many for training, one-to-one for inference",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "None",
+        "anchorMode": "anchor-free",
+        "assignment": "Consistent dual assignment: TAL for the one-to-many head, TAL with top-k 1 for the one-to-one head",
+        "losses": ["BCE classification", "CIoU box regression", "DFL on box regression"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB; no anchors and no NMS stage anywhere in the exported graph."
+          },
+          {
+            "id": "cib",
+            "label": "CIB block",
+            "kind": "backbone",
+            "detail": "A two-convolution stride-4 stem precedes the first CIB stage. Compact inverted bottleneck: 1 x 1 expansion, depthwise 3 x 3, 1 x 1 projection, residual add - cheaper than C2f at the same width."
+          },
+          {
+            "id": "rank",
+            "label": "Rank-guided stage design",
+            "kind": "backbone",
+            "detail": "Intrinsic rank of each stage is measured; stages with redundant capacity are replaced first, so FLOPs are cut where they matter least."
+          },
+          {
+            "id": "psa",
+            "label": "PSA attention",
+            "kind": "neck",
+            "detail": "Partial self-attention: only part of the channels go through multi-head self-attention and a feed-forward block, the rest bypass it."
+          },
+          {
+            "id": "o2m",
+            "label": "One-to-many head",
+            "kind": "head",
+            "detail": "Dense YOLO-style predictions used only during training; it provides rich positive supervision."
+          },
+          {
+            "id": "o2o",
+            "label": "One-to-one head",
+            "kind": "head",
+            "detail": "Produces a fixed set of 300 predictions with one positive per object, which is what ships at inference."
+          },
+          {
+            "id": "e2e",
+            "label": "No NMS",
+            "kind": "output",
+            "detail": "The one-to-one head replaces non-maximum suppression entirely, so latency does not depend on the number of boxes."
+          }
+        ]
+      },
+      "changes": [
+        "Adds an NMS-free one-to-one head trained jointly with the one-to-many head.",
+        "C2f blocks are replaced by CIB blocks selected through rank analysis.",
+        "Large-kernel depthwise convolutions are added for the small scales.",
+        "Post-processing is removed from the deployed graph."
+      ],
+      "strengths": [
+        "Genuinely end-to-end deployment",
+        "Low and predictable latency at every scale",
+        "Strong accuracy per parameter, especially at B and L"
+      ],
+      "limits": [
+        "End-to-end AP trails the one-to-many head with NMS by a few tenths",
+        "No segmentation, pose or OBB checkpoints",
+        "Independent release with no Ultralytics maintenance"
+      ],
+      "legacy": "YOLOv10 made NMS-free detection practical inside the YOLO family; YOLO26 later adopts the same dual-head idea with a progressive loss schedule.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv10-N",
+          "paramsM": 2.3,
+          "gflops": 6.7,
+          "map5095": 38.5,
+          "note": "39.5 with the one-to-many head + NMS."
+        },
+        {
+          "size": "s",
+          "label": "YOLOv10-S",
+          "paramsM": 7.2,
+          "gflops": 21.6,
+          "map5095": 46.3,
+          "note": "46.8 with the one-to-many head + NMS."
+        },
+        {
+          "size": "m",
+          "label": "YOLOv10-M",
+          "paramsM": 15.4,
+          "gflops": 59.1,
+          "map5095": 51.1,
+          "note": "51.3 with the one-to-many head + NMS."
+        },
+        {
+          "size": "b",
+          "label": "YOLOv10-B",
+          "paramsM": 19.1,
+          "gflops": 92.0,
+          "map5095": 52.5,
+          "note": "52.7 with the one-to-many head + NMS."
+        },
+        {
+          "size": "l",
+          "label": "YOLOv10-L",
+          "paramsM": 24.4,
+          "gflops": 120.3,
+          "map5095": 53.2,
+          "note": "53.4 with the one-to-many head + NMS."
+        },
+        {
+          "size": "x",
+          "label": "YOLOv10-X",
+          "paramsM": 29.5,
+          "gflops": 160.4,
+          "map5095": 54.4
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv10 repository",
+          "url": "https://github.com/THU-MIG/yolov10"
+        },
+        {
+          "label": "YOLOv10 documentation",
+          "url": "https://docs.ultralytics.com/models/yolov10/"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px from Table 1 of the paper. The map column is the end-to-end (one-to-one, no NMS) result; notes give the value for the same model with the one-to-many head + NMS. Latency is measured on a T4 with TensorRT FP16."
+    },
+    {
+      "id": "v11",
+      "name": "YOLO11",
+      "year": 2024,
+      "month": "September",
+      "authors": "Glenn Jocher, Jing Qiu et al.",
+      "org": "Ultralytics",
+      "status": "supported",
+      "tagline": "More accuracy per parameter, same anchor-free API.",
+      "summary": "YOLO11 is an incremental redesign of the Ultralytics stack rather than a new theory: C3k2 blocks replace C2f, C2PSA adds position-sensitive self-attention at the end of the backbone, and the classification branch uses depthwise-separable convolutions. Every scale gets better accuracy for fewer parameters than the matching YOLOv8 model.",
+      "code": "https://github.com/ultralytics/ultralytics",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "C3k2 blocks replace C2f: cheaper CSP stages with a configurable inner kernel size.",
+        "C2PSA adds position-sensitive self-attention after the spatial pyramid.",
+        "Depthwise-separable convolutions in the classification head branch lighten the head.",
+        "YOLO11m reaches 51.5 AP with 20.1 M parameters, 22% fewer than YOLOv8m.",
+        "Same task coverage as YOLOv8: detect, segment, classify, pose, OBB, with one API.",
+        "Improved accuracy for every scale at equal or lower FLOPs."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-free",
+        "backbone": "CSPDarknet-style stages with C3k2 blocks, SPPF and C2PSA",
+        "neck": "PAN built from C3k2 blocks",
+        "head": "Decoupled anchor-free heads at strides 8, 16 and 32, DFL regression, depthwise classification branch",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "None",
+        "anchorMode": "anchor-free",
+        "assignment": "Task-Aligned Assigner",
+        "losses": ["BCE classification", "CIoU box regression", "DFL on box regression"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB; the same preprocessing contract as YOLOv8."
+          },
+          {
+            "id": "c3k2",
+            "label": "C3k2 block",
+            "kind": "backbone",
+            "detail": "A CSP stage that either uses plain bottlenecks or C3k units with two 3 x 3 convolutions; the shallow stages take the cheaper option."
+          },
+          {
+            "id": "sppf",
+            "label": "SPPF",
+            "kind": "neck",
+            "detail": "Three serial 5 x 5 max-pools give a large receptive field at a fraction of the cost of parallel SPP kernels."
+          },
+          {
+            "id": "c2psa",
+            "label": "C2PSA",
+            "kind": "neck",
+            "detail": "Position-sensitive attention applied to the deepest features, letting the network re-weight channels and positions before the neck."
+          },
+          {
+            "id": "pan",
+            "label": "PAN (C3k2)",
+            "kind": "neck",
+            "detail": "Top-down then bottom-up fusion over P3/P4/P5, built from C3k2 blocks."
+          },
+          {
+            "id": "head",
+            "label": "Decoupled head (DWConv)",
+            "kind": "head",
+            "detail": "Separate box and classification branches; the classification branch uses depthwise-separable convolutions, the box branch keeps dense convolutions plus DFL bins."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise suppression, computed outside the model graph."
+          }
+        ]
+      },
+      "changes": [
+        "C2f becomes C3k2 in backbone and neck.",
+        "C2PSA attention is appended to the backbone.",
+        "The classification branch switches to depthwise-separable convolutions.",
+        "Stage layout and scaling constants are retuned, improving accuracy per parameter."
+      ],
+      "strengths": [
+        "Best-supported Ultralytics family",
+        "Strong small-model accuracy",
+        "Broad task coverage and mature export tooling"
+      ],
+      "limits": ["Still NMS-based", "Gains over v8 are incremental", "AGPL-3.0 licensing constrains some products"],
+      "legacy": "YOLO11 is the pragmatic default for new projects until YOLO26 stabilises; its C3k2 blocks carry into YOLO12 and YOLO26, while C2PSA carries only into YOLO26.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLO11n",
+          "paramsM": 2.6,
+          "gflops": 6.5,
+          "map5095": 39.5
+        },
+        {
+          "size": "s",
+          "label": "YOLO11s",
+          "paramsM": 9.4,
+          "gflops": 21.6,
+          "map5095": 47.0
+        },
+        {
+          "size": "m",
+          "label": "YOLO11m",
+          "paramsM": 20.1,
+          "gflops": 68.1,
+          "map5095": 51.5
+        },
+        {
+          "size": "l",
+          "label": "YOLO11l",
+          "paramsM": 25.3,
+          "gflops": 87.2,
+          "map5095": 53.4
+        },
+        {
+          "size": "x",
+          "label": "YOLO11x",
+          "paramsM": 56.9,
+          "gflops": 195.3,
+          "map5095": 54.7
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO11 documentation",
+          "url": "https://docs.ultralytics.com/models/yolo11/"
+        },
+        {
+          "label": "Ultralytics repository",
+          "url": "https://github.com/ultralytics/ultralytics"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px for the detection checkpoints, as published by Ultralytics (single model, single scale)."
+    },
+    {
+      "id": "v12",
+      "name": "YOLOv12",
+      "year": 2025,
+      "month": "February",
+      "authors": "Yunjie Tian, Qixiang Ye, David Doermann",
+      "org": "University at Buffalo, University of Chinese Academy of Sciences",
+      "status": "legacy",
+      "tagline": "Attention at the centre, still real time.",
+      "summary": "YOLOv12 is the attention-centric branch of the family. Area attention divides the feature map into four strips and attends inside each, cutting the quadratic attention cost to about a quarter while leaving it quadratic, and R-ELAN fixes the optimisation problems attention introduces at depth. It keeps the hierarchical YOLO layout instead of becoming a plain transformer.",
+      "paper": {
+        "title": "YOLOv12: Attention-Centric Real-Time Object Detectors",
+        "url": "https://arxiv.org/abs/2502.12524"
+      },
+      "code": "https://github.com/sunsmarterjie/yolov12",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "Area attention splits the map into l equal areas and attends within each, avoiding complex windowing.",
+        "R-ELAN (residual ELAN) stabilises attention training by giving gradients a clean residual path.",
+        "MLP ratio cut from 4 to 1.2 (2 for N/S/M) to rebalance compute toward attention.",
+        "Conv + BatchNorm replaces Linear + LayerNorm, and positional encoding is dropped in favour of a 7 x 7 depthwise position perceiver.",
+        "YOLOv12-N reaches 40.6 AP with 2.6 M parameters and 6.5 GFLOPs.",
+        "Inherits the first two backbone stages from YOLO11 rather than redesigning them."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-free",
+        "backbone": "YOLO11's first two stages, then A2C2f area-attention blocks with a single R-ELAN block at the deepest stage",
+        "neck": "PAN over area-attention features, with residual layer aggregation",
+        "head": "Decoupled anchor-free heads at strides 8, 16 and 32 with DFL regression",
+        "activation": "SiLU in convolutions, softmax inside area attention",
+        "normalization": "BatchNorm everywhere, including inside the attention blocks",
+        "anchors": "None",
+        "anchorMode": "anchor-free",
+        "assignment": "Task-Aligned Assigner from the Ultralytics training pipeline",
+        "losses": ["BCE classification", "CIoU box regression", "DFL on box regression"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB; the hierarchical pyramid of previous YOLOs is preserved deliberately."
+          },
+          {
+            "id": "stem",
+            "label": "YOLO11 stages 1-2",
+            "kind": "stem",
+            "detail": "The shallow convolution stages are inherited unchanged; area attention is only used where the map is small enough to matter."
+          },
+          {
+            "id": "a2c2f",
+            "label": "A2C2f block",
+            "kind": "backbone",
+            "detail": "A 7 x 7 depthwise \"position perceiver\" inside the block supplies positional information, replacing explicit positional encodings. A C2f-style split where the processing branch contains area attention and an MLP, with a residual connection around the attention path."
+          },
+          {
+            "id": "area",
+            "label": "Area attention",
+            "kind": "backbone",
+            "detail": "The feature map is split into l = 4 vertical or horizontal strips; attention runs only inside each strip, with nothing exchanged across boundaries. The cost is still quadratic in tokens, roughly 1/2 n^2 h d instead of 2 n^2 h d."
+          },
+          {
+            "id": "relan",
+            "label": "R-ELAN",
+            "kind": "neck",
+            "detail": "A residual ELAN with layer scaling, used once at the deepest stage instead of three stacked blocks, which is what made attention trainable at L/X scale."
+          },
+          {
+            "id": "head",
+            "label": "Decoupled head",
+            "kind": "head",
+            "detail": "The YOLO11-style head with DFL bins; attention changes the trunk, not the prediction layout."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise suppression, as in other Ultralytics-lineage releases."
+          }
+        ]
+      },
+      "changes": [
+        "Convolution-only blocks become area-attention blocks.",
+        "R-ELAN is introduced to make attention optimisation stable.",
+        "Positional encoding is removed in favour of a depthwise position perceiver.",
+        "Linear + LayerNorm becomes Conv + BatchNorm; the MLP ratio drops to 1.2 (2 for N/S/M)."
+      ],
+      "strengths": [
+        "Highest AP in the small and medium range at release",
+        "Attention cost stays about 4x cheaper than full attention",
+        "Keeps the familiar Ultralytics interface and tasks"
+      ],
+      "limits": [
+        "Attention blocks use more memory and are slower on CPU",
+        "The authors report that L- and X-scale models fail to converge or stay unstable without R-ELAN",
+        "Small-model gains over YOLO11 are modest in practice"
+      ],
+      "legacy": "YOLOv12 established that attention can live inside a real-time YOLO, and it set the comparison point that YOLOv13's hypergraph reasoning responds to.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv12-N",
+          "paramsM": 2.6,
+          "gflops": 6.5,
+          "map5095": 40.6
+        },
+        {
+          "size": "s",
+          "label": "YOLOv12-S",
+          "paramsM": 9.3,
+          "gflops": 21.4,
+          "map5095": 48.0
+        },
+        {
+          "size": "m",
+          "label": "YOLOv12-M",
+          "paramsM": 20.2,
+          "gflops": 67.5,
+          "map5095": 52.5
+        },
+        {
+          "size": "l",
+          "label": "YOLOv12-L",
+          "paramsM": 26.4,
+          "gflops": 88.9,
+          "map5095": 53.7
+        },
+        {
+          "size": "x",
+          "label": "YOLOv12-X",
+          "paramsM": 59.1,
+          "gflops": 199.0,
+          "map5095": 55.2
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv12 repository",
+          "url": "https://github.com/sunsmarterjie/yolov12"
+        },
+        {
+          "label": "YOLOv12 documentation",
+          "url": "https://docs.ultralytics.com/models/yolo12/"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px from Table 1 of the paper. Ultralytics ships the same detection checkpoints and reports identical accuracy."
+    },
+    {
+      "id": "v13",
+      "name": "YOLOv13",
+      "year": 2025,
+      "month": "June",
+      "authors": "Mengqi Lei, Siqi Li, Guiguang Ding, Yue Gao et al.",
+      "org": "Tsinghua University (BNRist), Shenzhen University",
+      "status": "legacy",
+      "tagline": "Hypergraph correlations across the whole pipeline.",
+      "summary": "YOLOv13 argues that convolution models local information and area attention models pairwise relations, but detection in cluttered scenes needs many-to-many structure. It adds HyperACE, an adaptive hypergraph module that enhances cross-scale features, FullPAD tunnels that distribute those features to the backbone, neck and head, and depthwise-separable blocks that pay for it.",
+      "paper": {
+        "title": "YOLOv13: Real-Time Object Detection with Hypergraph-Enhanced Adaptive Visual Perception",
+        "url": "https://arxiv.org/abs/2506.17733"
+      },
+      "code": "https://github.com/iMoonLab/yolov13",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "HyperACE models high-order many-to-many correlations with adaptive hypergraph convolution at linear cost.",
+        "A local low-order branch runs beside the hypergraph branch so fine detail is not lost.",
+        "FullPAD distributes enhanced features through three tunnels: backbone-to-neck, inside the neck, and neck-to-head.",
+        "DS-C3k2 blocks built from depthwise-separable convolutions cut parameters and FLOPs substantially.",
+        "YOLOv13-N improves 3.0 AP over YOLO11-N and 1.5 AP over YOLOv12-N using the v13 authors' re-measured baselines (YOLOv12-N 40.1), at 2.5 M parameters.",
+        "Four scales: N, S, L and X (no M in the paper)."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-free",
+        "backbone": "CSP-style stages built from DS-C3k2 blocks, with large-kernel convolutions replaced by depthwise-separable ones",
+        "neck": "PAN plus three FullPAD tunnels that inject HyperACE-enhanced features",
+        "head": "Anchor-free heads at strides 8, 16 and 32 with DFL regression",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "None",
+        "anchorMode": "anchor-free",
+        "assignment": "Task-Aligned Assigner, following the YOLO11/YOLOv12 training setup",
+        "losses": ["BCE classification", "CIoU box regression", "DFL on box regression"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB with mosaic and mixup; all scales train for 600 epochs at 640 px."
+          },
+          {
+            "id": "dsc3k2",
+            "label": "DS-C3k2 block",
+            "kind": "backbone",
+            "detail": "Two strided convolutions bring the image to stride 4 before the DS-C3k2 stages. A CSP split where one branch runs depthwise-separable DS-C3k units; replaces large-kernel vanilla convolutions for up to 30% fewer parameters."
+          },
+          {
+            "id": "hyperace",
+            "label": "HyperACE",
+            "kind": "backbone",
+            "detail": "Adaptive hyperedge construction plus hypergraph convolution builds high-order cross-location relations, combined with a DS-C3k branch for low-order detail."
+          },
+          {
+            "id": "c3ah",
+            "label": "C3AH branch",
+            "kind": "backbone",
+            "detail": "The global high-order branch of HyperACE: linearly-complexity attention over hyperedges instead of pairwise attention."
+          },
+          {
+            "id": "fullpad",
+            "label": "FullPAD tunnels",
+            "kind": "neck",
+            "detail": "Three separate paths carry the enhanced features into the backbone-neck junction, the neck interior and the neck-head junction."
+          },
+          {
+            "id": "head",
+            "label": "Multi-scale head",
+            "kind": "head",
+            "detail": "Anchor-free distance regression with DFL bins, one head per stride."
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "Class-wise suppression outside the graph."
+          }
+        ]
+      },
+      "changes": [
+        "Area attention becomes adaptive hypergraph correlation modelling (HyperACE).",
+        "Adds FullPAD tunnels so enhanced features reach every stage, not just the neck.",
+        "Large-kernel vanilla convolutions are replaced by depthwise-separable DS-C3k2 blocks.",
+        "Drops the M scale: the family is N, S, L, X."
+      ],
+      "strengths": [
+        "Strong accuracy per parameter at the N and S sizes",
+        "Higher-order reasoning helps in crowded scenes at low extra cost",
+        "Keeps the standard Ultralytics task and export surface"
+      ],
+      "limits": [
+        "Hypergraph construction adds implementation complexity",
+        "Fewer scale options (no M) than neighbouring families",
+        "Community-maintained research release, not an Ultralytics product"
+      ],
+      "legacy": "YOLOv13 is the clearest attempt to move past pairwise attention inside a YOLO, and its depthwise-separable block strategy is reusable outside the hypergraph design itself.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv13-N",
+          "paramsM": 2.5,
+          "gflops": 6.4,
+          "map5095": 41.6
+        },
+        {
+          "size": "s",
+          "label": "YOLOv13-S",
+          "paramsM": 9.0,
+          "gflops": 20.8,
+          "map5095": 48.0
+        },
+        {
+          "size": "l",
+          "label": "YOLOv13-L",
+          "paramsM": 27.6,
+          "gflops": 88.4,
+          "map5095": 53.4
+        },
+        {
+          "size": "x",
+          "label": "YOLOv13-X",
+          "paramsM": 64.0,
+          "gflops": 199.2,
+          "map5095": 54.8
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv13 repository",
+          "url": "https://github.com/iMoonLab/yolov13"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px from Table I of the paper, 600 epochs. Params and FLOPs are the paper's values for the listed variants; latency is measured on a Tesla T4 with TensorRT FP16."
+    },
+    {
+      "id": "v26",
+      "name": "YOLO26",
+      "year": 2026,
+      "month": "January",
+      "authors": "Glenn Jocher, Jing Qiu, Mengyu Liu, Shuai Lyu, Fatih Cagatay Akyon, Muhammet Esat Kalfaoglu",
+      "org": "Ultralytics",
+      "status": "latest",
+      "tagline": "End-to-end by default: no NMS, no DFL bins.",
+      "summary": "YOLO26 finishes what YOLOv10 started. A dual head is trained with a progressive loss that shifts supervision to the one-to-one branch, DFL is deleted so boxes regress directly, STAL restores positive assignments for small objects, and MuSGD replaces plain SGD. The default inference path needs no NMS and no distribution decoding.",
+      "paper": {
+        "title": "Ultralytics YOLO26: Unified Real-Time End-to-End Vision Models",
+        "url": "https://arxiv.org/abs/2606.03748"
+      },
+      "code": "https://github.com/ultralytics/ultralytics",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "Default end-to-end inference: the one-to-one head emits a fixed 300 predictions with no NMS.",
+        "DFL removed entirely, so each box side is a single scalar instead of 16-bin logits with a bounded range.",
+        "Progressive loss moves the loss weight from the one-to-many head (0.8) to the one-to-one head (0.9) during training.",
+        "STAL keeps positive assignments for objects smaller than a stride.",
+        "MuSGD, a Muon + SGD hybrid adapted from LLM training, replaces plain SGD.",
+        "40.9 to 57.5 mAP at 1.7 to 11.8 ms T4 TensorRT, with up to 43% faster CPU ONNX at nano scale."
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB, anchor-free, end2end enabled by default",
+        "backbone": "C3k2 CSP stages with SPPF and C2PSA, same layout as YOLO11",
+        "neck": "PAN built from C3k2 blocks",
+        "head": "Dual decoupled head: one-to-many (top-k 10, NMS) for training, one-to-one (top-k 7 then top-k 1) for inference; reg_max 1, so no DFL",
+        "activation": "SiLU",
+        "normalization": "BatchNorm, folded into the convolutions at export",
+        "anchors": "None",
+        "anchorMode": "anchor-free",
+        "assignment": "TAL with STAL reference size 16 on both branches; the one-to-one branch keeps a single survivor per ground truth",
+        "losses": [
+          "BCE classification",
+          "CIoU plus L1 box regression (no DFL)",
+          "Progressively reweighted sum of the one-to-many and one-to-one losses"
+        ],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 input",
+            "kind": "input",
+            "detail": "Letterboxed RGB; released checkpoints are pretrained on Objects365v1 and then fine-tuned on COCO."
+          },
+          {
+            "id": "c3k2",
+            "label": "C3k2 stage",
+            "kind": "backbone",
+            "detail": "The YOLO11 CSP block with C3k inner units, kept because it is cheap and stable; two strided convolutions precede it to reach stride 4."
+          },
+          {
+            "id": "sppf",
+            "label": "SPPF + C2PSA",
+            "kind": "backbone",
+            "detail": "Serial max-pooling for receptive field, followed by position-sensitive attention on the deepest map."
+          },
+          {
+            "id": "pan",
+            "label": "PAN neck",
+            "kind": "neck",
+            "detail": "Top-down and bottom-up fusion over P3/P4/P5 with C3k2 blocks."
+          },
+          {
+            "id": "o2m",
+            "label": "One-to-many head",
+            "kind": "head",
+            "detail": "Dense predictions with top-k 10 TAL assignment; used while training and when maximum accuracy with NMS is wanted."
+          },
+          {
+            "id": "o2o",
+            "label": "One-to-one head",
+            "kind": "head",
+            "detail": "Top-k 7 candidates filtered to a single positive per object, returning at most 300 boxes - the default inference path."
+          },
+          {
+            "id": "e2e",
+            "label": "No NMS, no DFL",
+            "kind": "output",
+            "detail": "Boxes decode from four scalars; the exported graph needs neither suppression nor distribution softmax."
+          }
+        ]
+      },
+      "changes": [
+        "DFL is removed in favour of direct box regression, cutting head parameters and lifting the regression range limit.",
+        "The one-to-one head becomes the default inference path, so NMS is optional.",
+        "Equal head weighting is replaced by a progressive loss schedule.",
+        "STAL replaces plain TAL for small-object positive coverage.",
+        "MuSGD replaces SGD as the optimiser."
+      ],
+      "strengths": [
+        "NMS-free deployment with deterministic output size",
+        "Lighter head: dropping DFL removes about 12% of the parameters and 20% of the FLOPs at nano scale",
+        "Better small-object supervision through STAL",
+        "Widest task coverage: detect, segment, semantic, depth, classify, pose, OBB"
+      ],
+      "limits": [
+        "The end-to-end path trails the NMS path by 0.6 to 0.8 AP",
+        "ProgLoss, STAL and MuSGD are implemented in the Ultralytics trainer, so other frameworks must port them",
+        "Released checkpoints rely on Objects365v1 pretraining"
+      ],
+      "legacy": "YOLO26 closes the loop YOLOv10 opened: the shipped graph needs no non-maximum suppression and no distribution bins, which is the simplest deployment contract the family has had.",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLO26n",
+          "paramsM": 2.4,
+          "gflops": 5.4,
+          "map5095": 40.9,
+          "note": "40.1 end-to-end, no NMS."
+        },
+        {
+          "size": "s",
+          "label": "YOLO26s",
+          "paramsM": 9.5,
+          "gflops": 20.7,
+          "map5095": 48.6,
+          "note": "47.8 end-to-end, no NMS."
+        },
+        {
+          "size": "m",
+          "label": "YOLO26m",
+          "paramsM": 20.4,
+          "gflops": 68.2,
+          "map5095": 53.1,
+          "note": "52.5 end-to-end, no NMS."
+        },
+        {
+          "size": "l",
+          "label": "YOLO26l",
+          "paramsM": 24.8,
+          "gflops": 86.4,
+          "map5095": 55.0,
+          "note": "54.4 end-to-end, no NMS."
+        },
+        {
+          "size": "x",
+          "label": "YOLO26x",
+          "paramsM": 55.7,
+          "gflops": 193.9,
+          "map5095": 57.5,
+          "note": "56.9 end-to-end, no NMS."
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO26 documentation",
+          "url": "https://docs.ultralytics.com/models/yolo26/"
+        },
+        {
+          "label": "Ultralytics repository",
+          "url": "https://github.com/ultralytics/ultralytics"
+        }
+      ],
+      "metricsNote": "COCO val2017 at 640 px from Table 7 of the YOLO26 paper. Checkpoints were released in January 2026; the arXiv paper is dated June 2026. The map column is the standard validation of the one-to-many branch with NMS; notes give the end-to-end (one-to-one, no NMS) result. Params and FLOPs are for the fused released models."
+    }
+  ],
+  "eras": [
+    {
+      "id": "darknet",
+      "label": "The Darknet years",
+      "span": "2015-2020",
+      "summary": "YOLO is born as a single regression network in C, then grows anchors, batch normalization, multi-scale prediction and a much stronger backbone.",
+      "familyIds": ["v1", "v2", "v3", "v4"]
+    },
+    {
+      "id": "platform",
+      "label": "The platform years",
+      "span": "2020-2023",
+      "summary": "YOLOv5 and YOLOv8 turn the idea into an operable training and deployment platform, while YOLOv6 and YOLOv7 push re-parameterisation, decoupled heads and training-only supervision.",
+      "familyIds": ["v5", "v6", "v7", "v8"]
+    },
+    {
+      "id": "frontier",
+      "label": "The frontier",
+      "span": "2024-2026",
+      "summary": "Gradient-path design, NMS-free heads, attention blocks and hypergraph correlation converge; YOLO26 drops DFL entirely and makes end-to-end inference the default.",
+      "familyIds": ["v9", "v10", "v11", "v12", "v13", "v26"]
+    }
+  ]
+}

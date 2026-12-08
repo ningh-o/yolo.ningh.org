@@ -1,0 +1,1075 @@
+{
+  "entries": [
+    {
+      "id": "anchor",
+      "category": "detection",
+      "term": "锚框（Anchor）",
+      "expansion": "先验框（Prior box）",
+      "aliases": ["锚框", "先验框", "锚点框"],
+      "body": "锚框是附加在每个特征点上的、具有固定尺寸与长宽比的参考框。YOLOv2–v5、YOLOv7 等基于锚框的检测头预测相对这些先验框的偏移量，因此锚框集合必须从目标数据集上聚类得到 —— YOLOv2 用 5 个 k-means 聚类，后来的版本用 9 个、每层 3 个。YOLOv6 是无锚框检测头，只在训练中借用锚框辅助；无锚框检测头则直接从特征点预测框本身，省去聚类，却把尺度选择交给了标签分配。",
+      "related": ["anchor-free", "label-assignment", "stride"]
+    },
+    {
+      "id": "anchor-free",
+      "category": "detection",
+      "term": "无锚框（Anchor-free）",
+      "aliases": ["无锚框检测", "无锚点", "无先验框"],
+      "body": "无锚框检测头把框的边界预测为到每个特征点的距离，而不是相对先验框的偏移量。去掉锚框的同时也去掉了锚框聚类，代价是让标签分配承担起尺度选择的责任。YOLOv6、YOLOv8 以及这里介绍的所有更晚的系列都是无锚框的；v6 在训练中仍借锚框辅助，v8 之后则完全不用。由于不再有逐锚框的偏移量要学，框分支只回归四条距离，由分配规则决定哪些特征点成为正样本。",
+      "related": ["anchor", "tal", "dfl"]
+    },
+    {
+      "id": "label-assignment",
+      "category": "training",
+      "term": "标签分配（Assignment）",
+      "expansion": "标签分配（Label assignment）",
+      "aliases": ["标签分配", "目标分配", "正样本选择"],
+      "body": "训练阶段决定哪些预测算作某个真值框正样本的规则。基于锚框的世代用与锚框的 IoU 进行匹配；无锚框的世代用分类分数与重叠度组合的分数对候选排序。分配属于损失的一部分，因此它改变的是模型被教成什么样，而不只是什么能通过过滤被保留下来。YOLOv8 及之后采用任务对齐分配，YOLOv10 与 YOLO26 还增加了一对一分支，正是这条分支的分配规则让免 NMS 导出成为可能；规则本身从不出现在导出的计算图里。",
+      "related": ["tal", "anchor", "anchor-free"]
+    },
+    {
+      "id": "tal",
+      "category": "training",
+      "term": "任务对齐学习（TAL）",
+      "expansion": "任务对齐学习（Task Alignment Learning）",
+      "aliases": ["任务对齐学习", "任务对齐分配", "TAL 分配"],
+      "body": "对每个候选预测，把预测的类别置信度与框重叠度相乘作为分数，然后为每个真值框保留一个较短的 top-k 列表（默认 10 个）。由于两个分支都出现在这个度量里，分类与定位对“哪个预测应该胜出”达成一致。任务对齐学习来自 TOOD（Feng 等，2021），YOLOv8 以 α = 0.5、β = 6 采用它。YOLOv10 的一对多检测头保留 TAL，一对一检测头改用 top-k 1；YOLO26 则把 TAL 与 STAL 配合使用。",
+      "related": ["label-assignment", "iou", "anchor-free"]
+    },
+    {
+      "id": "dfl",
+      "category": "training",
+      "term": "分布焦点损失（DFL）",
+      "expansion": "分布焦点损失（Distribution Focal Loss）",
+      "aliases": ["分布焦点损失", "分布焦点", "DFL 损失"],
+      "body": "把框的每条边预测为 16 个 bin 上的分布，而不是一个单一数值，用针对软化的双 bin 目标的交叉熵来训练，最后解码其期望值。这种软表示能容忍真实物体边界的模糊性。YOLOv6 的 M/L 以及 YOLOv8 到 v13 使用 DFL；YOLO26 将其移除，改用 CIoU 加 L1 直接回归框。DFL 会增加一个小检测头和一个解码步骤，因此移除它既简化损失，也简化导出。",
+      "related": ["ciou", "anchor-free", "progloss-stal"]
+    },
+    {
+      "id": "ciou",
+      "category": "training",
+      "term": "完全交并比（CIoU）",
+      "expansion": "完全交并比（Complete IoU）",
+      "aliases": ["完全交并比", "CIoU 损失", "完整 IoU"],
+      "body": "一种在重叠损失上扩展了中心点距离项与长宽比项的损失，因此当两个框几乎不相交时它仍能给出有用的梯度。原始 IoU 在零重叠处是平的；DIoU 加入归一化中心距，CIoU 再叠加长宽比一致性项。YOLOv4、v5 与 v7–v13 用它做框回归；YOLOv6-N 用 SIoU、M/L 用 GIoU；YOLO26 保留 CIoU 并加入 L1 项。因此 CIoU 是常见选择而非唯一选择。",
+      "related": ["iou", "dfl"]
+    },
+    {
+      "id": "iou",
+      "category": "foundations",
+      "term": "交并比（IoU）",
+      "expansion": "交并比（Intersection over Union）",
+      "aliases": ["交并比", "IoU 重叠度", "雅卡尔重叠"],
+      "body": "两个框的重叠面积除以它们的并集面积：取值 0..1，且与尺度无关，因此同一个阈值对一只鸟和一辆公交车都适用。它在一套 YOLO 流水线里会出现三次 —— 分配、抑制与评估 —— 每次都有各自的阈值；Ultralytics 对 v8 风格检测头的验证使用 0.7，而 COCO 评估在 0.50 到 0.95 之间扫描。它在零重叠处是平的，这正是它很少被原样当作回归损失、而 GIoU/DIoU/CIoU 要额外加惩罚项的原因。旋转框需要多边形 IoU，因为矩形本身会旋转。",
+      "related": ["ciou", "nms", "map"]
+    },
+    {
+      "id": "nms",
+      "category": "detection",
+      "term": "非极大值抑制（NMS）",
+      "expansion": "非极大值抑制（Non-Maximum Suppression）",
+      "aliases": ["非极大值抑制", "非极大抑制", "贪心抑制"],
+      "body": "逐类别进行的贪心去重：保留分数最高的框，删除与其 IoU 超过阈值的同类框，然后重复。它无法区分两个真正重叠的物体与一个被检测了两次的物体，因此拥挤场景需要更高阈值，或干脆换一种检测头。端到端检测头把这一决定折进训练与导出过程之中。推理台在解码之后于 worker 内运行 NMS，最大检测数则限制最终保留的列表长度，超过上限的框按分数被截断。",
+      "related": ["iou", "end-to-end-detection"]
+    },
+    {
+      "id": "end-to-end-detection",
+      "category": "detection",
+      "term": "端到端检测（End-to-end detection）",
+      "aliases": ["端到端检测", "免 NMS 检测", "无重复导出"],
+      "body": "一类模型：其导出的计算图已经完成去重，因此输出是少量最终框的短列表，而不是成千上万个候选。YOLOv10 与 YOLO26 通过一个与一对多检测头并排训练的一对一检测头实现这一点。本站的解码器能识别 `[1, N, 6]` 布局，并对其跳过 NMS；而内置的 YOLO26 预置仍然暴露原始的 `[1, 84, 8400]` 一对多检测头，因此浏览器仍要运行 NMS。官方导出把行数固定下来（YOLO26 为 300），所以“最大检测数”是计算图的属性，而不是滑块决定的。",
+      "related": ["nms", "tal", "label-assignment"]
+    },
+    {
+      "id": "letterbox",
+      "category": "foundations",
+      "term": "letterbox 变换（Letterbox）",
+      "aliases": ["letterbox 变换", "等比缩放填充", "灰边填充"],
+      "body": "在保持长宽比的前提下把图像缩放到适配方形输入，然后对剩余区域做填充（经典做法是用灰色 #727272）。缩放比取输入宽高比中较小的那个，填充平均分到两侧，因此 1920x1080 的一帧在 640 px 下会变成 640x360 的内容，上下各留 140 px。推理完成后，框会经过相同的缩放与偏移映射回去。本站绘制或存储的每个坐标都已经过反向还原（un-letterbox）处理。",
+      "related": ["stride", "litert-webgpu"]
+    },
+    {
+      "id": "stride",
+      "category": "foundations",
+      "term": "步长（Stride）",
+      "aliases": ["步长", "输出步长", "特征步幅"],
+      "body": "特征图上的一个格子代表多少个输入像素。在 640 px 输入下，步长 8 得到 80x80 的格子，步长 16 得到 40x40，步长 32 得到 20x20，三层合计 8,400 个位置。小目标需要细步长；若某一层的步长与物体尺寸严重不匹配，该物体很少会被分配给这一层。颈部按步长把这三层称为 P3、P4、P5；输入翻倍到 1280 px 时，每边翻倍、格子总数变为四倍。",
+      "related": ["letterbox", "anchor-free"]
+    },
+    {
+      "id": "panet-fpn",
+      "category": "architecture",
+      "term": "路径聚合网络 / 特征金字塔网络（PANet / FPN）",
+      "aliases": ["特征金字塔网络", "路径聚合网络", "FPN 结构", "PANet 结构"],
+      "body": "FPN 把语义从最深的特征图向下传递；PANet 增加了一条自底向上的通路，把定位细节再往上带回。自 v4 以来大多数 YOLO 颈部都是作用在步长 8、16、32 上的 PANet 变体，YOLOv8 的颈部也把同样三层送进检测头。一张在三个尺度上画出三个检测头的示意图，画的就是这个想法。额外通路增加的计算很少，却让细粒度层获得深层语义，因此它成了默认设计。",
+      "related": ["sppf", "csp"]
+    },
+    {
+      "id": "sppf",
+      "category": "architecture",
+      "term": "快速空间金字塔池化（SPPF）",
+      "expansion": "快速空间金字塔池化（Spatial Pyramid Pooling — Fast）",
+      "aliases": ["快速空间金字塔池化", "空间金字塔池化", "SPPF 模块"],
+      "body": "用逐步增大的池化核做串行最大池化，以较低代价在最深的特征图上构造大感受野。三个连续的 5x5 池化可以近似 SPP 的 5/9/13 并行金字塔，但只需一种卷积核、运算更少。它随 YOLOv5 引入，并保留在 v8、v10、v11、v26 中，取代了 v4 里较慢的并行 SPP。它位于骨干网络与颈部之间，因此颈部的每个层级都能受益于被拓宽的上下文。",
+      "related": ["panet-fpn", "c2f-c3k2-c2psa"]
+    },
+    {
+      "id": "csp",
+      "category": "architecture",
+      "term": "跨阶段局部网络（CSP）",
+      "expansion": "跨阶段局部网络（Cross Stage Partial Network）",
+      "aliases": ["跨阶段局部网络", "跨阶段部分网络", "CSP 结构"],
+      "body": "一种阶段设计：把通道分成若干组，让其中一部分经过瓶颈块处理，然后拼接并融合。其目的是在深度方向上保持梯度流动，而不重复梯度信息；切分本身也降低了这一阶段的运算量。C3、C2f、C3k2 与 C2PSA 都是 CSP 变体。YOLOv5 的 C3 与 YOLOv8 的 C2f 区别在于拼接多少个瓶颈输出，而不在底层思路。",
+      "related": ["c2f-c3k2-c2psa", "re-parameterisation"]
+    },
+    {
+      "id": "c2f-c3k2-c2psa",
+      "category": "architecture",
+      "term": "跨阶段块（C2f / C3k2 / C2PSA）",
+      "aliases": ["C2f 块", "C3k2 块", "C2PSA 块", "跨阶段块"],
+      "body": "v8 到 v11 时代的跨阶段块。C2f 切分通道并拼接多个瓶颈块的输出；C3k2 使用两个更小的卷积，卷积核大小可配置；C2PSA 在最深层加入部分自注意力。应把它们看作在 CSP 思路上做的参数效率改动，而不是对检测器的改动。YOLO11 在骨干中使用 C3k2、在最深阶段使用 C2PSA，而 v8 全程使用 C2f，检测头与分配规则保持熟悉。",
+      "related": ["csp", "area-attention", "sppf"]
+    },
+    {
+      "id": "map",
+      "category": "evaluation",
+      "term": "平均精度均值（mAP）",
+      "expansion": "平均精度均值（mean Average Precision）",
+      "aliases": ["平均精度均值", "mAP@50-95", "COCO 平均精度"],
+      "body": "某个类别的精确率-召回率曲线下的面积，再对所有类别取平均。COCO 的主指标 mAP@50-95 在 0.50 到 0.95、步长 0.05 的各个 IoU 阈值上对 AP 取平均；AP50 是单阈值 0.50 的数字，AP75 则更严格。本站表格里的 640 px 输入是 Ultralytics 的评测设置，不是 COCO 协议的一部分。宽松的阈值会掩盖框回归的问题，严格的阈值则会把问题暴露出来，因此只应在相同输入尺寸与协议下比较 mAP@50-95。",
+      "related": ["iou", "nms"]
+    },
+    {
+      "id": "ema",
+      "category": "training",
+      "term": "指数移动平均（EMA）",
+      "expansion": "指数移动平均（Exponential Moving Average）",
+      "aliases": ["指数移动平均", "权重平均", "EMA 权重"],
+      "body": "把权重保存一份影子副本，作为各训练步的移动平均，并用这份副本来评估。平均后的权重更平滑，因此验证结果和保存的检查点较少依赖最后一个 batch。它是 YOLOv5 时代训练配方中的标准组成部分，也是微调时最佳检查点可能不同于最后一个检查点的原因。EMA 只多占一份参数副本，不需要额外的前向传播；更新只发生在训练循环内，导出的图仍是一组权重。",
+      "related": ["musgd", "map"]
+    },
+    {
+      "id": "mosaic",
+      "category": "training",
+      "term": "马赛克增强（Mosaic）",
+      "aliases": ["马赛克增强", "四图拼接", "马赛克数据增强"],
+      "body": "一种数据增强：把四张图像拼成一张训练样本，从而提高每批数据的场景多样性，并迫使模型处理被截断的物体与不寻常的物体数量。在 v5 配方中与 HSV 抖动、复制粘贴配合使用，通常在最后几个 epoch 关闭，让模型在验证前看到未拼接的图像。它同时改变物体的尺度与上下文，而不只是外观，因此有助于小目标召回。代价是一批 mosaic 图像不再像单张相机画面。",
+      "related": ["letterbox", "data-augmentation"]
+    },
+    {
+      "id": "re-parameterisation",
+      "category": "architecture",
+      "term": "重参数化（Re-parameterisation）",
+      "aliases": ["重参数化", "结构重参数化", "推理折叠"],
+      "body": "训练时让一个块带有并行分支，推理时把它们在代数上折叠成一个卷积。额外分支在训练中改善梯度；部署的计算图只需为一个卷积核付出代价。它是 YOLOv6 的核心，YOLOv7 也使用了其计划中的重参数化卷积，YOLO26 则在导出时把批归一化折叠进去。折叠只对线性运算精确成立，因此激活函数的位置决定哪些部分能合并，导出前的图优化必须理解块的结构。",
+      "related": ["csp", "c2f-c3k2-c2psa"]
+    },
+    {
+      "id": "pgi-gelan",
+      "category": "architecture",
+      "term": "可编程梯度信息 / 广义高效层聚合网络（PGI / GELAN）",
+      "aliases": ["可编程梯度信息", "广义高效层聚合网络", "GELAN 结构"],
+      "body": "YOLOv9 的两项贡献。可编程梯度信息（PGI）让推理分支保持不变，同时用一条辅助的可逆分支为损失提供更干净的路径；GELAN 把 CSP 与 ELAN 聚合组合成一个可搜索的骨干与颈部系列。两者都没有改变检测头：v9 仍然按一对多训练并运行 NMS。辅助分支只在训练时存在，因此导出的计算图与普通 CSP 网络包含同样的推理路径。",
+      "related": ["csp", "hyperace"]
+    },
+    {
+      "id": "area-attention",
+      "category": "architecture",
+      "term": "区域注意力（Area attention）",
+      "aliases": ["区域注意力", "条带注意力", "区域注意力机制"],
+      "body": "只在特征图的 l 个区域内计算注意力，而不是在全部位置之间计算，从而把二次方开销除以区域数量；没有任何信息跨越区域边界。YOLOv12 把特征图切成四条水平或垂直的条带，只在每条条带内部做注意力，因此开销仍是二次方的，但便宜约 4 倍。它与 R-ELAN 配合，使堆叠的注意力仍然可训练。这种限制是刻意的：条带保留局部性，区域之间的信息由周围的卷积传递。",
+      "related": ["c2f-c3k2-c2psa", "hyperace"]
+    },
+    {
+      "id": "hyperace",
+      "category": "architecture",
+      "term": "超图自适应相关性增强（HyperACE）",
+      "expansion": "基于超图的自适应相关性增强（Hypergraph-based Adaptive Correlation Enhancement）",
+      "aliases": ["超图自适应相关性增强", "超图注意力", "HyperACE 模块"],
+      "body": "YOLOv13 的模块，它把位置视为超图的顶点，并通过可学习的超边把其中许多顶点连接起来，从而捕捉成对注意力需要好几层才能表达的相关性。它的输出由 FullPAD 分发到骨干、颈部与检测头。超边是学习出来的而非固定的，因此该模块能建模群体交互，而不必构造稠密的全配对图。与任何注意力块一样，它会增加参数与延迟，所以 v13 的收益是在相同深度下比较的，而不是白得的算力。",
+      "related": ["area-attention", "pgi-gelan"]
+    },
+    {
+      "id": "musgd",
+      "category": "training",
+      "term": "Muon 与 SGD 混合优化器（MuSGD）",
+      "aliases": ["Muon 与 SGD 混合优化器", "MuSGD 优化器", "SGD 与 Muon 混合"],
+      "body": "YOLO26 的优化器，是 SGD 与 Muon 的混合。它只存在于训练一侧：导出的计算图里看不到它的任何痕迹。Ultralytics 的 auto 模式在超过 10,000 次迭代的运行中选择它，低于该阈值则使用 AdamW，因此短暂的微调与长时间预训练并不共享同一种优化器。这个名字描述的是更新规则，而不是新架构；单凭优化器并不能得出精度结论。",
+      "related": ["ema", "progloss-stal"]
+    },
+    {
+      "id": "progloss-stal",
+      "category": "training",
+      "term": "渐进损失 / 小目标感知标签分配（ProgLoss / STAL）",
+      "aliases": ["渐进损失", "小目标感知标签分配", "ProgLoss 与 STAL", "STAL 分配"],
+      "body": "YOLO26 的训练配方。渐进损失（ProgLoss）随着训练推进逐步重新平衡各损失项的权重；STAL 是感知小目标的标签分配，它提升覆盖小目标的候选的权重 —— 而在一对多监督最为稀薄的位置上，正是这些候选在起作用。两者都在补偿单一“一对一”检测头较弱的信号。它们只属于训练：导出的计算图包含学到的权重，而不包含分配规则或损失权重；STAL 在任务对齐式分配中使用 16 的参考尺寸。",
+      "related": ["label-assignment", "musgd", "dfl"]
+    },
+    {
+      "id": "litert-webgpu",
+      "category": "runtime",
+      "term": "LiteRT / WebGPU",
+      "aliases": ["LiteRT 运行时", "WebGPU 后端", "LiteRT 与 WebGPU", "LiteRT 执行环境"],
+      "body": "LiteRT 是执行本站随构建提供、以及在浏览器中编译出的 `.tflite` 计算图的运行时；WebGPU 是它把算子委派到的浏览器 API，WebAssembly（XNNPACK）构建则是回退方案。两者都在 worker 内部运行，一次只加载一个已编译模型，使用的都是同源的静态文件。WebGPU 可能只加速部分算子，因此 worker 只在整张图都被委派时才报告完全加速。两条路径都不会把图像或模型发往别处：文件与字节都留在设备上。",
+      "related": ["letterbox", "end-to-end-detection"]
+    },
+    {
+      "id": "aspect-ratio",
+      "category": "foundations",
+      "term": "宽高比（Aspect ratio）",
+      "aliases": ["宽高比", "长宽比", "纵横比", "框形状"],
+      "body": "宽高比是宽度除以高度，也是 letterbox 要保护的性质：把 16:9 的画面硬拉进 640×640 的方形会改变每个物体的形状，而等比缩放加填充能保持它。基于锚框的世代按框形状聚类先验，所以以细高物体为主的数据集和以宽大车辆为主的数据集需要不同的锚框。宽高比还出现在有效性检查里 —— Ultralytics 的加载器会拒绝超过 20:1 的框 —— 并作为 CIoU 惩罚项中的一项。",
+      "related": ["letterbox", "anchor", "bounding-box", "ciou", "normalised-coordinates"]
+    },
+    {
+      "id": "bounding-box",
+      "category": "foundations",
+      "term": "边界框（Bounding box）",
+      "aliases": ["边界框", "检测框", "bbox", "矩形框"],
+      "body": "边界框是检测器为单个物体返回的矩形，并配有类别索引与置信度分数；矩形本身只说明位置，不说明类别，所以框必须与类别列表一起才有意义。标签文件每行存一个框，通常用归一化中心与尺寸表示，而这四个值描述的正是框回归预测、IoU 比较的那个矩形。轴对齐的框无法紧贴旋转的船只或斜向的裂缝，所以旋转框会额外携带一个角度或四个角点，预测后再转成角点绘制。",
+      "related": ["box-encoding", "confidence-score", "iou", "ground-truth", "normalised-coordinates"]
+    },
+    {
+      "id": "box-encoding",
+      "category": "foundations",
+      "term": "框编码（Box encoding）",
+      "aliases": ["框编码", "框格式", "角点格式", "中心宽高格式", "坐标约定"],
+      "body": "两种常见的框编码是角点形式 x1、y1、x2、y2 与中心尺寸形式 cx、cy、w、h，互换只需 cx = (x1 + x2) / 2、x1 = cx − w/2 这类一行算术。模型预测中心形式 —— 直接预测，或预测四条边距离再解码成它 —— 因为正的宽高比两条独立边更好处理；而 IoU、裁剪与渲染需要角点。解码器在 NMS 之前把每个预测框转成角点，端到端检测头则跳过这一步，因为它的每一行已经是 x1、y1、x2、y2、score、class。",
+      "related": ["bounding-box", "normalised-coordinates", "pixel-coordinates", "box-regression"]
+    },
+    {
+      "id": "box-regression",
+      "category": "foundations",
+      "term": "框回归（Box regression）",
+      "aliases": ["框回归", "边界框回归", "定位分支", "框分支"],
+      "body": "框回归是预测框四个几何数值的分支，与负责命名的分类分支相对独立，输出的是框的位置与大小，而不是类别分数。无锚框检测头回归特征点到左、上、右、下四条边的距离（YOLOv8），或直接回归框的边而不使用分布（YOLO26）；预测结果通过基于 IoU 的损失与真值比较，v8 到 v13 还用 DFL 塑形每条边的分布。把回归与分类拆成解耦检测头，可以让一个分支学边界、另一个分支学语义。",
+      "related": ["box-encoding", "dfl", "ciou", "decoupled-head", "anchor-free"]
+    },
+    {
+      "id": "channel",
+      "category": "foundations",
+      "term": "通道（Channel）",
+      "aliases": ["通道", "特征通道", "通道维", "通道数"],
+      "body": "通道是共享同一空间网格的一片数值：RGB 图像有 3 个，检测头则为每个框坐标和每个类别各保留一个通道，因此 80 个 COCO 类别得到 `4 + 80 = 84`。带 objectness 的检测头会再插入一个紧邻框通道的第五通道，得到 `85`；任务头则追加各自的数据：姿态把 1 个人体分数与 17 个关键点 × 3 个值打包成 56 个通道，实例分割则在 80 类检测头上追加 32 个掩码系数，达到 116 个通道。因此通道数是最快判断张量来自哪种检测头的线索。",
+      "related": ["tensor-layout", "feature-map", "detection-head", "output-contract"]
+    },
+    {
+      "id": "feature-map",
+      "category": "foundations",
+      "term": "特征图（Feature map）",
+      "aliases": ["特征图", "激活图", "特征网格", "特征层"],
+      "body": "特征图是某一阶段下采样后产生的 H × W × C 激活网格；在 640 px 输入下，步长 8、16、32 分别得到 80×80、40×40 与 20×20 的特征图，每个格子覆盖相应数量的输入像素。越深的图越小，但通道更多、感受野更大，所以检测器在细图上预测小目标、在粗图上预测大目标。注意力的放置也遵循同一套算术：C2PSA 放在最小的图上，400 个位置的注意力矩阵可以承受；区域注意力则把更大的图切成条带。",
+      "related": ["stride", "channel", "grid-cell", "multi-scale-detection", "self-attention"]
+    },
+    {
+      "id": "grid-cell",
+      "category": "foundations",
+      "term": "网格单元（Grid cell）",
+      "aliases": ["网格单元", "格子", "网格位置", "预测格"],
+      "body": "网格单元是特征图上的一个位置，覆盖输入中 stride × stride 的一块区域；在 640 px 下，步长 8 的格子各覆盖 8 px，三层合计 80×80 + 40×40 + 20×20 = 8,400 个位置。基于锚框的检测头给每个格子挂上若干先验框并预测偏移，无锚框检测头则从格子的特征点直接预测四条距离；无论哪种，标签分配规则决定哪个格子拥有某个真值框。YOLOv1 的 7×7 网格在 448 px 输入下让每个格子覆盖 64 px，这正是它难以处理小目标的原因。",
+      "related": ["feature-map", "stride", "anchor", "anchor-free", "multi-scale-detection"]
+    },
+    {
+      "id": "input-normalisation",
+      "category": "foundations",
+      "term": "输入归一化（Input normalisation）",
+      "aliases": ["输入归一化", "归一化", "均值方差归一化", "像素缩放", "除以 255"],
+      "body": "输入归一化把存储的像素字节映射到网络训练时使用的数值范围：worker 对每个通道除以 255，得到 [0, 1] 的浮点数；有些模型随后再减去逐通道均值、除以标准差。这套配方属于模型契约的一部分，推理时用错通常不会崩溃 —— 输出很少塌成零，但分数会系统性地偏低，比直接报错更难排查。内置计算图期望的是由 letterbox 画布构建的 0..1、通道在前数据，因此预处理、布局与归一化要放在一起测试。",
+      "related": ["channel", "tensor-layout", "numeric-precision", "letterbox"]
+    },
+    {
+      "id": "input-resolution",
+      "category": "foundations",
+      "term": "输入分辨率（Input resolution）",
+      "aliases": ["输入分辨率", "输入尺寸", "网络输入尺寸", "分辨率"],
+      "body": "输入分辨率是检测器运行时的方形边长 —— 这里大多数家族是 640 px —— 特征图尺寸、候选数量与计算量都由它推导。训练与推理应使用同一个值，因为导出的计算图输入固定，而在一种格子到像素映射上训练出的检测头无法原样迁移；letterbox 的缩放比也由它计算。更早的世代用过别的尺寸：YOLOv1 为 448 px，YOLOv2 为 416 px，YOLOv7 的大变体为 1280 px，因此只有写明输入尺寸，公布的 mAP 才可比较。",
+      "related": ["letterbox", "stride", "feature-map", "grid-cell", "aspect-ratio"]
+    },
+    {
+      "id": "normalised-coordinates",
+      "category": "foundations",
+      "term": "归一化坐标（Normalised coordinates）",
+      "aliases": ["归一化坐标", "归一化框", "0-1 坐标", "归一化中心坐标"],
+      "body": "归一化坐标把框的中心与尺寸分别除以图像宽高，使 cx、cy、w、h 落在 0..1 之间，图像缩放后仍然有效。YOLO 标签文件采用这种形式，让 4032 px 的照片与 640 px 的缩略图共享同一套标注；绘制或换算成像素时，再把数值乘回图像尺寸即可。但在 letterbox 之后的张量里，这个约定已经不再描述源图像，因为填充改变了原点 —— 解码器必须把预测映射回原图像素，流水线也绝不能把 letterbox 坐标存下来。",
+      "related": ["pixel-coordinates", "letterbox", "box-encoding", "aspect-ratio"]
+    },
+    {
+      "id": "pixel-coordinates",
+      "category": "foundations",
+      "term": "像素坐标（Pixel coordinates）",
+      "aliases": ["像素坐标", "像素空间", "原图像素", "像素单位"],
+      "body": "像素坐标以源图像自身的网格度量框，原点在左上角，x 向右、y 向下；它可以是小数，但单位始终是一个源图像像素。同一物体在 4K 原图与 640 px 缩略图上的像素坐标不同，指向的却是同一区域。解码器先减去 letterbox 边距、除以缩放比，再裁剪到源图宽高，才把检测结果交给界面，从而进入这一坐标空间。playground 的叠加层随后把这些源图像素投影到画布内容纳画面的矩形里，因此它本身完全不处理 letterbox 坐标。",
+      "related": ["normalised-coordinates", "letterbox", "bounding-box", "box-encoding"]
+    },
+    {
+      "id": "tensor-layout",
+      "category": "foundations",
+      "term": "张量布局（Tensor layout）",
+      "aliases": ["张量布局", "通道在前", "通道在后", "内存布局", "内存排布"],
+      "body": "张量布局决定一段平铺缓冲区如何按维度寻址：[1, 3, 640, 640] 是通道在前（NCHW），每个颜色平面连续存放；[1, 640, 640, 3] 是通道在后（NHWC），一个像素的三个值相邻。数值内容相同，但取值的地址不同，喂错布局会得到看似合理、实则毫无意义的框与分数。解码器用 4 + C（存在 objectness 时为 5 + C）判断通道轴，推理 worker 则按内置计算图的通道在前约定写入平面 float32 数据。",
+      "related": ["channel", "feature-map", "input-normalisation", "decoder", "output-contract"]
+    },
+    {
+      "id": "activation-function",
+      "category": "architecture",
+      "term": "激活函数（Activation function）",
+      "aliases": ["激活函数", "非线性函数", "激活层", "SiLU 激活", "Leaky ReLU"],
+      "body": "激活函数是卷积之后逐元素施加的非线性，决定负的预激活能拿到多少梯度。Leaky ReLU 保留一个很小的斜率（v1 到 v3 为 0.1），而不是把负值清零；Mish 是 v4 骨干与颈部使用的平滑非单调曲线；写作 x·sigmoid(x) 的 SiLU 从 v5 起成为默认，一直用到 v13 与 v26。这个选择不是装饰：它塑造深堆叠中的梯度流动，也影响量化。v6 在重参数化骨干里保留 ReLU，却在颈部与检测头使用 SiLU；v12 在卷积里用 SiLU，在区域注意力内部用 softmax。",
+      "related": ["convolution", "batch-normalisation", "residual-connection", "quantisation"]
+    },
+    {
+      "id": "backbone",
+      "category": "architecture",
+      "term": "骨干网络（Backbone）",
+      "aliases": ["骨干网络", "主干网络", "特征提取器", "骨干"],
+      "body": "骨干网络把输入图像逐级变成检测器其余部分要读取的特征图。下采样阶段把空间分辨率减半、通道数加宽，640 px 输入最终留下步长 8、16、32 三层特征图；最深层语义最强，最浅层细节最细。骨干的深度与宽度决定了大量参数与延迟，而颈部只能融合骨干给出的特征。v3 的 Darknet-53 堆叠 53 个卷积层并带残差捷径，v4 与 v5 使用 CSPDarknet53，v9 的 GELAN、v13 的 DS-C3k2 阶段承担同一职责。",
+      "related": ["convolution", "residual-connection", "neck", "feature-map", "csp"]
+    },
+    {
+      "id": "batch-normalisation",
+      "category": "architecture",
+      "term": "批归一化（Batch normalisation）",
+      "aliases": ["批归一化", "批标准化", "BN 层", "批归一化层"],
+      "body": "批归一化用当前小批次的均值与方差标准化每个通道，再施加可学习的缩放与偏移；推理时改用训练中累积的运行统计量。它让深堆叠中的激活尺度保持稳定，因此可以承受更大的学习率，也让损失对初始化不那么敏感。YOLOv2 在每次卷积后都加它并去掉 dropout，v4 用跨小批次窗口的 CmBN 取代单批次统计，v5 之后一直保留在卷积栈里。v6 把 RepBlock 里的批归一化折进前一个卷积，v26 在导出时折叠，被折叠的层因此不增加推理开销。",
+      "related": ["activation-function", "convolution", "re-parameterisation", "warm-up", "residual-connection"]
+    },
+    {
+      "id": "bottleneck",
+      "category": "architecture",
+      "term": "瓶颈块（Bottleneck）",
+      "aliases": ["瓶颈块", "瓶颈结构", "瓶颈层", "残差瓶颈"],
+      "body": "瓶颈块先用 1x1 卷积压缩通道宽度，在这个较窄的宽度上做昂贵的空间卷积，再用另一个 1x1 扩张回去；后面通常还有一个残差相加。关键在于算术：c 个通道上的 3x3 卷积需要九倍 c 平方次乘加，把块内宽度减半就把这一项降到四分之一，而外层 1x1 层把容量补回来。Darknet-53 的残差单元就是这种压缩-扩张形状，v5 的 C3 与 v8 的 C2f 在 CSP 切分中运行瓶颈块，v10 的 CIB 把顺序倒过来，先扩张、再做深度可分离 3x3、最后投影。C3k2 则把普通瓶颈块与 C3k 单元混用。",
+      "related": ["convolution", "csp", "c2f-c3k2-c2psa", "residual-connection", "backbone"]
+    },
+    {
+      "id": "convolution",
+      "category": "architecture",
+      "term": "卷积（Convolution）",
+      "aliases": ["卷积", "卷积层", "卷积核", "滤波器", "3x3 卷积"],
+      "body": "卷积让一个小的可学习卷积核在输入上滑动，并在每个位置共享同一组权重；局部性与权重共享正是图像模型样本效率高的归纳偏置。每个滤波器产生一个输出通道，步长决定卷积核移动多远，填充决定输出尺寸，因此一个 3x3、步长 2 的卷积既混合通道又把特征图减半。堆叠小卷积核比用一个大卷积核达到同样跨度更省，而 1x1 卷积不看邻居、只混合通道。YOLO 的骨干就是卷积栈：从 v1 交替的 1x1 与 3x3 层，到 v11 的 C3k2、v13 的深度可分离 DS-C3k2。",
+      "related": ["bottleneck", "receptive-field", "batch-normalisation", "activation-function", "stride"]
+    },
+    {
+      "id": "decoupled-head",
+      "category": "architecture",
+      "term": "解耦头（Decoupled head）",
+      "aliases": ["解耦头", "解耦检测头", "分离检测头", "分类回归分离"],
+      "body": "解耦头把预测栈拆成分类分支与框回归分支，而不是让同一个卷积输出全部通道。拆分之所以重要，是因为两个任务偏好不同的特征：分类希望位置不变，回归希望位置精确，共享主干会强迫它们折中，表现为框边缘抖动或分数不稳。每个分支保留自己的小卷积，只写自己的通道，代价是增加几层。v6、v8、v10、v11、v12 与 v26 都使用解耦头，v1 到 v5 则用耦合头。",
+      "related": ["detection-head", "box-regression", "one-to-many-head", "anchor-free"]
+    },
+    {
+      "id": "detection-head",
+      "category": "architecture",
+      "term": "检测头（Detection head）",
+      "aliases": ["检测头", "预测头", "检测层", "输出头"],
+      "body": "检测头把每张特征图变成预测：每个候选四个框坐标与一个类别分数，基于锚框的家族再加一个 objectness。它按步长复制 —— 640 px 下是 80x80、40x40、20x20 个格子 —— 解码器再把各层输出展平并拼接。检测头固定了输出契约：YOLOv8 是 `4 + C` 个通道，YOLOv10 与 YOLO26 是一对多加一对一的组合。从 v3 起每个家族都在三个层级上预测；YOLO26 的端到端导出返回去重后的短列表，而本站预置保留原始检测头。",
+      "related": ["decoupled-head", "anchor-free", "objectness", "box-regression", "multi-scale-detection"]
+    },
+    {
+      "id": "multi-scale-detection",
+      "category": "architecture",
+      "term": "多尺度检测（Multi-scale detection）",
+      "aliases": ["多尺度检测", "多尺度预测", "特征金字塔检测", "三级检测"],
+      "body": "多尺度检测在多张不同步长的特征图上预测，而不是只用一个网格，于是小物体落在细步长上，大物体落在粗步长上。640 px 下的标准层级是 80x80、40x40 与 20x20，分别对应步长 8、16、32；每层有自己的检测头，标签分配决定某个真值框归哪一层。这样划分是因为步长 8 的单元感受野小、定位精确，步长 32 的单元看到的上下文更多却定位粗糙，一张图无法同时服务一只小鸟和一辆大公交车。YOLOv1 用单个 7x7 网格；v3 引入三个层级，之后每个家族都保留。",
+      "related": ["stride", "panet-fpn", "feature-map", "detection-head", "anchor-free"]
+    },
+    {
+      "id": "neck",
+      "category": "architecture",
+      "term": "颈部（Neck）",
+      "aliases": ["颈部", "颈部网络", "特征融合网络"],
+      "body": "颈部位于骨干与检测头之间，把多个深度的特征图融合成检测头读取的若干层。FPN 通过上采样粗特征图并与细特征图相加，把语义向下传递；PANet 再增加一条自底向上的通路，把定位细节送回粗层。640 px 下输出通常是步长 8、16、32 的 P3、P4、P5。v3 使用 FPN 式通路，v4 引入 PANet 而 v5 沿用，之后的家族保留 PAN 变体、改动其中的块：v11 在交界处放 SPPF 与 C2PSA，v11 与 v26 用 C3k2 融合，v13 增加 FullPAD 隧道。",
+      "related": ["panet-fpn", "multi-scale-detection", "sppf", "backbone", "feature-map"]
+    },
+    {
+      "id": "receptive-field",
+      "category": "architecture",
+      "term": "感受野（Receptive field）",
+      "aliases": ["感受野", "有效感受野", "理论感受野", "上下文范围"],
+      "body": "一个单元的感受野是输入图像中能够改变其输出的区域。它随卷积核大小、步长与深度增长：两个 3x3 卷积堆叠得到 5x5 的跨度，权重却比一个 5x5 卷积少；步长 32 的特征图覆盖的输入远大于步长 8。有效感受野通常小于理论值，所以只靠算术并不能说明单元实际看到了什么。SPPF 用三次串行 5x5 最大池化增加 13 的跨度且不增加参数；v11 的 C2PSA 与 v12 的区域注意力则跨位置混合信息；让感受野与物体尺寸匹配，正是检测使用三个层级的原因。",
+      "related": ["convolution", "sppf", "self-attention", "stride", "multi-scale-detection"]
+    },
+    {
+      "id": "residual-connection",
+      "category": "architecture",
+      "term": "残差连接（Residual connection）",
+      "aliases": ["残差连接", "跳跃连接", "捷径连接", "残差通路"],
+      "body": "残差连接把块的输入加到输出上，于是块只需学习一个修正量，梯度也获得一条穿网而过的恒等通路。形状不一致时，先用 1x1 卷积（必要时带步长）把两者对齐，再做相加。这条捷径是极深卷积栈能够训练的原因：v3 的 Darknet-53 反复使用 1x1 压缩、3x3 扩张再加回输入的结构，v4 与 v5 的 CSP 阶段在切分出的分支里保留残差通路。v12 在每条注意力通路外再包一层残差，并在 R-ELAN 中加入块级捷径与层缩放，因为注意力密集的堆叠缺少它们更难优化。",
+      "related": ["convolution", "bottleneck", "backbone", "self-attention", "batch-normalisation"]
+    },
+    {
+      "id": "self-attention",
+      "category": "architecture",
+      "term": "自注意力（Self-attention）",
+      "aliases": ["自注意力", "自注意力机制", "多头自注意力", "缩放点积注意力", "QKV"],
+      "body": "自注意力把每个位置投影成查询、键与值，让每个查询与所有键打分，经过 softmax 后对值做加权求和。因此一层就能连接所有位置，捕捉 3x3 卷积需要很多阶段才能到达的长程上下文，但分数矩阵随位置数量的平方增长。多头注意力把通道拆成并行的头。YOLOv10 的 PSA 只让部分通道经过注意力；v11 的 C2PSA 在最深的 20x20 特征图上运行，400 个位置让矩阵保持很小；v12 的区域注意力把注意力限制在四条条带内。",
+      "related": ["area-attention", "c2f-c3k2-c2psa", "receptive-field", "convolution", "hyperace"]
+    },
+    {
+      "id": "confidence-score",
+      "category": "detection",
+      "term": "置信度（Confidence score）",
+      "aliases": ["置信度", "检测分数", "框分数", "类别分数"],
+      "body": "附加在单个候选框上的分数，用来排序候选，并驱动阈值、NMS 与平均精度。v5 系列里它是目标性乘以类别概率。无锚框的 v8 检测头只输出 4 + C 个通道，没有目标性分支：类别分数就是置信度，解码器内部把目标性填为 1 只是回退值，不是预测。它只负责给候选排序，不是校准过的概率，所以 0.9 的框并不等于十次里九次正确。阈值、NMS 与 AP 排序读的都是同一个数，因此它的定义必须与检测头的通道布局一致。",
+      "related": ["confidence-threshold", "objectness", "iou", "nms", "precision-recall-curve"]
+    },
+    {
+      "id": "confidence-threshold",
+      "category": "detection",
+      "term": "置信度阈值（Confidence threshold）",
+      "aliases": ["置信度阈值", "置信阈值", "conf 阈值", "分数阈值"],
+      "body": "候选框必须达到的分数，低于它的候选会在 NMS 之前被丢弃。它是检测器的运行旋钮：调高它用召回换精确率，而一个权重都不用改，因此不带阈值的 mAP 说法只是一半的比较；平均精度本身则把阈值一路扫到 0，以画出整条曲线。推理台以 `Conf` 暴露它，范围 0.05–0.95，默认 0.25。这个默认值是演示用的选择，不是模型属性：安防场景往往调低，展示视频往往调高。",
+      "related": ["confidence-score", "precision-recall-curve", "nms", "iou-threshold", "max-detections"]
+    },
+    {
+      "id": "decoder",
+      "category": "detection",
+      "term": "解码器（Decoder）",
+      "aliases": ["解码器", "输出解码", "张量解码", "解码函数"],
+      "body": "纯函数，把原始输出张量变成像素框：它从维度与通道数判断布局（`4 + C` 无锚框、`4 + 1 + C` 带 objectness、`[1, N, 6]` 端到端），读取框与类别通道，做阈值筛选、逐候选反向 letterbox，再抑制同类重复；端到端检测头跳过抑制，因为它的行已经去重。每个预置模型声明自己的解码器（`yolov5`、`yolov8`、`end2end`），模型库卡片会写出名称，因为同一组数字在不同契约下含义不同。遇到不支持的形状会直接抛错，而不是返回空检测。",
+      "related": ["tensor-layout", "post-processing", "nms", "letterbox", "end-to-end-detection"]
+    },
+    {
+      "id": "dense-prediction",
+      "category": "detection",
+      "term": "稠密预测（Dense prediction）",
+      "aliases": ["稠密预测", "密集预测", "逐点预测", "稠密输出"],
+      "body": "在每个特征点上都做预测，而不是先提出少量候选区域，于是一次前向就得到成千上万个候选——640 px 下是 8400 个——而画面里可能只有三个物体。这种稠密在训练侧是刻意的：每个真值框有多个正样本，分类分支才能得到可用的梯度。它也是原始输出不构成检测列表、需要阈值与 NMS 的原因。YOLOv8 及之后的检测头都是稠密且无锚框的，两阶段检测器的区域提议则是被这条路线取代的做法。",
+      "related": ["feature-point", "one-to-many-head", "nms", "anchor-free", "post-processing"]
+    },
+    {
+      "id": "feature-point",
+      "category": "detection",
+      "term": "特征点（Feature point）",
+      "aliases": ["特征点", "锚点", "网格点", "格点"],
+      "body": "特征图上发出一次预测的一个位置；640 px 下步长 8、16、32 分别给出 80x80、40x40、20x20 个，共 8400 个。无锚框检测头从该点向四条边预测四个距离，基于锚框的检测头则在同一个点上挂若干先验框。数量由输入尺寸和步长决定，与画面内容无关，所以拥挤的街道和空白的墙面会得到完全相同的张量形状。基于锚框的时代每个点还挂 3 个先验框，候选数于是变成 8400 的三倍。",
+      "related": ["grid-cell", "stride", "anchor-free", "dense-prediction", "feature-map"]
+    },
+    {
+      "id": "iou-threshold",
+      "category": "detection",
+      "term": "交并比阈值（IoU threshold）",
+      "expansion": "交并比阈值（Intersection over Union threshold）",
+      "aliases": ["IoU 阈值", "交并比阈值", "NMS 阈值", "重叠阈值"],
+      "body": "贪心 NMS 删除与已接受框重叠的同类框时所用的重叠上限。判定用 `>=`，因此该值包含在边界上；它与评测时判断检测是否正确的 IoU 是两个不同的数。调高它，相邻的两个物体会都保留；调低它，拥挤场景会塌缩成每个物体一个框。推理台默认 0.45，Ultralytics 对 v8 系列验证用 0.7，端到端计算图则忽略这个滑块。",
+      "related": ["nms", "iou", "confidence-threshold", "max-detections", "one-to-many-head"]
+    },
+    {
+      "id": "max-detections",
+      "category": "detection",
+      "term": "最大检测数（Max detections）",
+      "aliases": ["最大检测数", "检测上限", "框数上限", "maxDet"],
+      "body": "解码器返回框数量的上限，在抑制之后施加，因此留下的是分数最高的一批。共享的 `nms` 函数默认 300，扫描时每类最多保留这么多，最后再排序并切片到同一数值；端到端 `[1, N, 6]` 输出已经去过重，只需排序和切片。推理台的滑块范围是 1–300，官方 YOLO26 导出固定为 300 行，目标更多的画面就会丢掉超出的部分。",
+      "related": ["nms", "post-processing", "confidence-threshold", "decoder", "end-to-end-detection"]
+    },
+    {
+      "id": "objectness",
+      "category": "detection",
+      "term": "目标性（Objectness）",
+      "aliases": ["目标性", "物体性", "存在性分数", "objectness 通道"],
+      "body": "一种标量，v5 时代的检测头在框与类别分数之外单独预测它，并作为独立项用二元交叉熵训练。置信度就是这个标量乘以类别概率，因此检测头先回答“这里有没有东西”，再回答“是什么”。每个候选的签名是 `4 + 1 + C` 个通道；无锚框的 v8 检测头去掉这一分支，变成 `4 + C`，解码器通过比较通道数与标签数来判断它不存在。YOLOv2–v5 与 v7 保留它；YOLOv6 以及 v8 之后的检测头则不再有。",
+      "related": ["confidence-score", "one-to-many-head", "anchor-free", "binary-cross-entropy"]
+    },
+    {
+      "id": "one-to-many-head",
+      "category": "detection",
+      "term": "一对多检测头（One-to-many head）",
+      "aliases": ["一对多检测头", "一对多分支", "o2m 头", "稠密检测头"],
+      "body": "一种检测头，训练时让多个特征点对同一个真值框都成为正样本，从而加密梯度、稳定训练。它在 640 px 下输出 `[1, 84, 8400]`，因为原始结果是候选列表而不是最终结果，所以必须配合 NMS。YOLOv9 只用它；YOLOv10 与 YOLO26 把它和一对一检测头并排训练，导出时只留后者；本站内置的 yolo26n 预设仍然走这一条。",
+      "related": ["one-to-one-head", "nms", "tal", "dense-prediction", "top-k-selection"]
+    },
+    {
+      "id": "one-to-one-head",
+      "category": "detection",
+      "term": "一对一检测头（One-to-one head）",
+      "aliases": ["一对一检测头", "一对一分支", "o2o 头", "免 NMS 检测头"],
+      "body": "一种检测头，训练目标是每个真值框只对应一个正样本，因此输出已经去重，无需 NMS。YOLOv10 用同一套匹配度量为两个头做分配，并把一对一头的指数乘以 r = 1；YOLO26 先保留 top-k 7 个候选，再为每个物体过滤到唯一幸存者，输出至多 300 行 `x1, y1, x2, y2, score, class`。它的监督信号比一对多弱，所以训练配方里仍保留辅助头，并由 ProgLoss/STAL 补偿。",
+      "related": ["one-to-many-head", "end-to-end-detection", "tal", "nms", "top-k-selection"]
+    },
+    {
+      "id": "post-processing",
+      "category": "detection",
+      "term": "后处理（Post-processing）",
+      "aliases": ["后处理", "后处理流程", "解码与抑制", "NMS 流程"],
+      "body": "从原始张量到可绘制框之间的全部步骤：解码布局、丢弃低于置信度阈值的候选、反向 letterbox 还原到源图像素、按 IoU 阈值抑制同类重复，最后把列表截到最大检测数。顺序很重要 —— 先做阈值筛选可以缩小进入抑制的候选集，截断放在最后则保证留下的是分数最高的。推理 worker 以纯函数执行这一序列；端到端计算图跳过抑制步骤，因为它已经完成去重。",
+      "related": ["decoder", "nms", "confidence-threshold", "max-detections", "letterbox"]
+    },
+    {
+      "id": "top-k-selection",
+      "category": "detection",
+      "term": "Top-k 选择（Top-k selection）",
+      "aliases": ["top-k 选择", "前 k 选择", "top-k 短名单", "前 k 个候选"],
+      "body": "从有序列表中保留排名最高的 k 个候选、其余丢弃，凡是需要有限短名单的规则都会用到。TAL 对每个真值框按分数乘重叠度排序，在 Ultralytics 默认设置下保留 top-k 10，使一个物体不会占据数百个正样本。YOLO26 把这个想法用了两次：一对多检测头 top-k 10，一对一检测头先 top-k 7 再收敛到唯一幸存者。在标签分配里它是训练期的选择，NMS 则是推理期的对应物。",
+      "related": ["tal", "one-to-one-head", "one-to-many-head", "nms", "label-assignment"]
+    },
+    {
+      "id": "adamw",
+      "category": "training",
+      "term": "AdamW 优化器（AdamW）",
+      "expansion": "带解耦权重衰减的 Adam（Adam with decoupled weight decay）",
+      "aliases": ["AdamW", "解耦权重衰减", "AdamW 优化器"],
+      "body": "AdamW 是带解耦权重衰减的 Adam：逐权重的自适应梯度缩放保留，但衰减直接作用在权重上，而不是折进梯度里。这一点很关键：否则 Adam 的分母会逐权重地重新缩放惩罚，衰减就不再是 SGD 下那个含义。AdamW 为每个权重保存两个动量缓冲，优化器状态大约翻倍，同时对选得不好的初始学习率比较宽容 —— 因此 Ultralytics 的 auto 模式把 10,000 次迭代以内的运行交给 AdamW，更长的运行交给 MuSGD。",
+      "related": ["weight-decay", "optimizer", "musgd", "learning-rate"]
+    },
+    {
+      "id": "atss",
+      "category": "training",
+      "term": "自适应训练样本选择（ATSS）",
+      "expansion": "自适应训练样本选择（Adaptive Training Sample Selection）",
+      "aliases": ["自适应训练样本选择", "ATSS", "自适应分配", "自适应采样"],
+      "body": "ATSS 不用固定 IoU 阈值，而是为每个真值框自适应地挑选正样本。它在每个金字塔层级上取中心距离该框最近的 k 个锚点，计算这些锚点 IoU 的均值与标准差，以均值加标准差作为该层的阈值，再用“中心落在框内”筛掉其余候选。阈值随物体尺度变化，因此每一层贡献的正样本数量大致相当，而不是被一个全局 IoU 阈值一刀切。YOLOv6 在最初若干 epoch 用 ATSS 预热分配，之后再切换到 TAL。",
+      "related": ["label-assignment", "tal", "anchor", "feature-point"]
+    },
+    {
+      "id": "batch-size",
+      "category": "training",
+      "term": "批大小（Batch size）",
+      "aliases": ["批大小", "批次大小", "batch", "批样本数"],
+      "body": "批大小指一步的梯度在多少张图片上取平均。批次更大，梯度噪声更小、硬件利用率更高，但占用更多内存，而且改变了同一个学习率的含义：批次翻倍就是平均两倍信号，更新不再像小批次那次运行。它还决定 epoch 的长度，因为一个 epoch 就是图片数除以批大小。为浏览器导出的计算图是 batch 1，所以部署测得的是一次单图推理的延迟，而不是吞吐量。",
+      "related": ["step", "epoch", "learning-rate", "batch-normalisation"]
+    },
+    {
+      "id": "binary-cross-entropy",
+      "category": "training",
+      "term": "二元交叉熵（Binary cross-entropy）",
+      "aliases": ["二元交叉熵", "二值交叉熵", "BCE", "对数损失"],
+      "body": "二元交叉熵把每个类别的输出当成一个独立的“是/否”问题，逐类计算 -[y log p + (1-y) log(1-p)] 后求和。YOLO 检测头逐类使用它，而不是在类别之间做 softmax，因此一个框可以同时带多个标签，YOLOv3 之后也改用独立的 logistic 分类器。YOLOv3–v5 与 v7 用它训练 objectness 和类别 logits；YOLOv8 没有 objectness 分支，同一个 BCE 类别分数就是过滤时用的置信度。YOLO26 保留 BCE 分类，但去掉了 DFL。",
+      "related": ["loss", "objectness", "confidence-score", "class-imbalance"]
+    },
+    {
+      "id": "checkpoint",
+      "category": "training",
+      "term": "检查点（Checkpoint）",
+      "aliases": ["检查点", "权重文件", "模型快照", "检查点文件"],
+      "body": "检查点是保存下来的运行状态：权重，以及最好一并保存的类别列表、输入尺寸、学习率、增强配置与指标。训练通常会写好几个 —— 最新的、按验证分数选出的最佳、以及可选的每 N 个 epoch 快照 —— 因为最佳模型可能在第 14 轮而不是最后一轮。没有配置，检查点无法复现；没有事先定义的“最佳”，选择就悄悄变成了事后诸葛。模型库的“从 .pt 编译”通道读入的正是检查点，所以它同时是训练与部署之间的交接物。",
+      "related": ["epoch", "early-stopping", "overfitting", "fine-tuning"]
+    },
+    {
+      "id": "data-augmentation",
+      "category": "training",
+      "term": "数据增强（Data augmentation）",
+      "aliases": ["数据增强", "增强", "增广", "数据增广"],
+      "body": "数据增强同时对训练图像和它的框做变换，前提是标签在变换下保持不变；如果这个前提在部署数据上不成立，增强就教错了不变性。几何变换教位置与尺度不变性，颜色变换教光照鲁棒性，mosaic 把四张图拼成一个样本，让每个批次元素承载四个场景、四种尺度。它只是更聪明地花掉你已有的信息，并不创造新信息；对图像做的变换必须用同一套数学作用到标签上。配方常在最后几个 epoch 关掉 mosaic，让模型在接近部署分布的画面上收尾。",
+      "related": ["mosaic", "overfitting", "batch-size", "label-noise"]
+    },
+    {
+      "id": "early-stopping",
+      "category": "training",
+      "term": "早停（Early stopping）",
+      "aliases": ["早停", "提前停止", "耐心值", "停止准则"],
+      "body": "早停是在验证适应度连续若干个 epoch 没有改善时结束运行 —— Ultralytics 用 patience 参数控制它，默认 100。它存在的理由是：最佳检查点通常不是最后一个，越过最佳点继续训练既浪费算力，又常把模型变差，而及早停止两者都省。要留意它与调度的相互作用：余弦还没衰减完就停，模型从未得到收尾阶段；只跑了计划 20% 就停的运行，也不足以对曲线形状下任何结论。用一个明确定义的指标触发停止，并保留最佳检查点。",
+      "related": ["overfitting", "checkpoint", "learning-rate-schedule", "epoch"]
+    },
+    {
+      "id": "epoch",
+      "category": "training",
+      "term": "轮次（Epoch）",
+      "aliases": ["轮次", "训练轮", "epoch", "一轮"],
+      "body": "一个 epoch 是把训练集过一遍：步数刚好让每张图被看到一次，所以它的更新次数等于图片数除以批大小。批大小为 1 时，一个 epoch 的更新次数就是图片数；批大小翻倍，epoch 的步数减半但看到的数据不变，这就是 epoch 数不能跨批大小比较的原因。验证与日志通常按 epoch 组织，因为按 epoch 的数字会把大部分步级噪声平均掉。最后几个 epoch 关掉 mosaic 这类配方开关，也是以 epoch 为单位表达的。",
+      "related": ["step", "batch-size", "learning-rate-schedule", "early-stopping"]
+    },
+    {
+      "id": "fine-tuning",
+      "category": "training",
+      "term": "微调（Fine-tuning）",
+      "aliases": ["微调", "fine-tune", "迁移学习", "精调"],
+      "body": "微调从预训练权重出发，在一个更小、更针对任务的数据集上继续训练，让网络调整它已经具备的特征，而不是从零学起。它往往决定了一次运行能否在几百张图上收敛，还是必须拥有 COCO 规模的数据集；也正是 YOLOv1 与 v2 先在 224 px 上预训练、再转到 448 px、最后做检测训练的原因。微调的学习率通常低于从零训练，因为大步会抹掉预训练特征。本构建不包含训练循环：从 .pt 编译的通道只转换已有检查点，不做微调。",
+      "related": ["checkpoint", "learning-rate", "overfitting", "class-taxonomy"]
+    },
+    {
+      "id": "giou-diou-siou",
+      "category": "training",
+      "term": "交并比损失家族（GIoU / DIoU / SIoU）",
+      "expansion": "广义交并比、距离交并比与 SCYLLA 交并比",
+      "aliases": ["广义交并比", "距离交并比", "SIoU", "GIoU 损失", "SCYLLA 交并比"],
+      "body": "IoU 损失家族用重叠度取代坐标 L2：惩罚随框在几何上错得多离谱而伸缩，而不是随数字差多远。GIoU 加上最小闭包框的惩罚，使两个完全不相交的框仍有梯度；DIoU 再加入归一化的中心距项；CIoU 在两者之上加长宽比。SIoU 引入角度代价，并用该角度重新定义距离代价，另加形状代价。YOLOv4、v5 与 v7–v13 用 CIoU；YOLOv6 的 N 用 SIoU，M 与 L 用 GIoU。",
+      "related": ["ciou", "iou", "box-regression", "loss"]
+    },
+    {
+      "id": "ground-truth",
+      "category": "training",
+      "term": "真值（Ground truth）",
+      "aliases": ["真值", "真实框", "标注框", "GT"],
+      "body": "真值是评分所依据的参考标注：每个物体一条类别加一个框，在 YOLO 数据集里存成归一化的 cx、cy、w、h 一行。训练从不拿预测和图像本身比较；标签分配先决定哪些预测对每个真值框负责，损失再只度量这些预测。评估时重复同一套匹配，按 IoU 把检测结果与真值配对，才判定真阳性。因此一个越过 [0, 1] 的框或写错的类别索引可能悄悄通过，只会在沉默中教错东西。",
+      "related": ["label-assignment", "iou", "loss", "bounding-box", "annotation-guideline"]
+    },
+    {
+      "id": "learning-rate",
+      "category": "training",
+      "term": "学习率（Learning rate）",
+      "aliases": ["学习率", "初始学习率", "学习率步长", "lr"],
+      "body": "学习率是优化器更新的步长：每个权重沿梯度的反方向移动多远的比例。太大，损失会尖峰甚至变成 NaN；太小，损失平滑下降却永远到不了，所以曲线平坦是调参问题，尖峰是急症。学习率也不是独立的 —— 批次翻倍意味着每步平均了两倍信号，同样的学习率推动就不同 —— 它同时是预热、线性衰减与余弦调度所缩放的基准。Ultralytics 把它暴露为 lr0。",
+      "related": ["learning-rate-schedule", "warm-up", "optimizer", "batch-size", "overfitting"]
+    },
+    {
+      "id": "learning-rate-schedule",
+      "category": "training",
+      "term": "学习率调度（Learning-rate schedule）",
+      "aliases": ["学习率调度", "学习率策略", "调度器", "余弦衰减"],
+      "body": "学习率调度是训练过程中改变学习率的规则：先用一个小值预热，中段保持或衰减，末尾回落到接近零。Ultralytics 的默认调度是在三个预热 epoch 之后，从 lr0 线性衰减到 lr0·lrf；余弦衰减通过 cos_lr 显式开启，几乎不用调参，但同样有一段收尾阶段要跑到。调度还与早停相互作用：余弦还没走完就停止，删掉的正是让最终权重变锐利的那一段。保留最佳检查点而不是最后一个，并且在比较运行时固定调度。",
+      "related": ["learning-rate", "warm-up", "early-stopping", "epoch", "optimizer"]
+    },
+    {
+      "id": "loss",
+      "category": "training",
+      "term": "损失（Loss）",
+      "aliases": ["损失", "损失函数", "检测损失", "目标函数"],
+      "body": "检测损失是训练一步要最小化的标量：框回归、分类，以及带 DFL 的检测头里那一项分布损失，三者的加权和。权重往往比公式更要紧 —— 框权重过高会为错误的类别精确定位，类权重过高会在错误的位置给出自信的类别；分类项还必须把成千上万个背景点压向零。把各分项分开记录，走平的总损失才会变成诊断线索。YOLOv8–v13 组合框损失、BCE 与 DFL；YOLOv3–v5 另有 objectness 项；YOLO26 去掉 DFL，并对一对多与一对一两个损失做渐进加权。",
+      "related": ["binary-cross-entropy", "giou-diou-siou", "dfl", "label-assignment", "objectness"]
+    },
+    {
+      "id": "optimizer",
+      "category": "training",
+      "term": "优化器（Optimizer）",
+      "aliases": ["优化器", "优化算法", "梯度下降", "更新规则"],
+      "body": "优化器把梯度变成权重更新。SGD 让每个权重沿原始梯度按学习率缩放前进；动量对过去的梯度取平均，使更新能滚过噪声；Adam 用每个权重自己的滑动尺度归一化梯度；随 YOLO26 引入的 MuSGD 则把 SGD 与 Muon 混合起来。选择既改变收敛也改变内存：Adam 为每个权重保存两个动量缓冲，带动量的 SGD 只保存一个。Ultralytics 的 optimizer: auto 对 10,000 次迭代以内的运行选 AdamW，更长则选 MuSGD，所以优化器属于运行配置，必须和指标一起记录。",
+      "related": ["learning-rate", "adamw", "musgd", "weight-decay", "step"]
+    },
+    {
+      "id": "overfitting",
+      "category": "training",
+      "term": "过拟合（Overfitting）",
+      "aliases": ["过拟合", "过度拟合", "泛化差距", "记忆化"],
+      "body": "过拟合是模型学到训练集里的噪声而不是信号：训练损失继续下降，验证损失走平或抬头，mAP 停止改善。两条曲线分手的那个 epoch 是整张图上最诚实的数字 —— 它说明从什么时候起继续训练不再有帮助。但验证分数变差不只这一个原因：划分泄漏，或者 val 集本来就比 train 难，也会造成类似的缺口，所以先查数据，再加正则化。常见的解法是减少 epoch、使用更多更丰富的图片、加强数据增强、提高权重衰减，以及保留最佳检查点。",
+      "related": ["early-stopping", "weight-decay", "data-augmentation", "dataset-split"]
+    },
+    {
+      "id": "step",
+      "category": "training",
+      "term": "步（Step）",
+      "aliases": ["步", "迭代", "训练步", "更新步"],
+      "body": "一步是对一个批次做一次前向与反向，然后执行一次优化器更新。它是训练的最小单位：按步打印的损失只反映单个批次，噪声很大，这里算出的梯度也只是该批图片的平均。步累积成 epoch，再累积成一次运行；读日志时这个区分很要紧 —— 第 300 步的尖峰是一个事件，20 个 epoch 的趋势才是一个诊断。Ultralytics 的 auto 优化器以 10,000 次迭代为分界，所以步数也是一条配置边界。",
+      "related": ["epoch", "batch-size", "learning-rate", "optimizer"]
+    },
+    {
+      "id": "warm-up",
+      "category": "training",
+      "term": "预热（Warm-up）",
+      "aliases": ["预热", "学习率预热", "warmup", "热身"],
+      "body": "预热是调度的开场阶段：最初的若干个 epoch 里，学习率从一个小值逐步爬升，而不是一开始就用 lr0。刚初始化的网络 —— 尤其是一层崭新的、统计量还在形成的批归一化 —— 可能被最开始那几个大步直接打散；预热把这些更新压小，等权重和统计量安定下来。Ultralytics 的默认做法是用三个 epoch 预热，然后才开始线性衰减，所以日志最前面几行本来就应该显示较低的学习率。判断早期不稳定，要看预热之后，而不是预热之中。",
+      "related": ["learning-rate", "learning-rate-schedule", "batch-normalisation", "epoch"]
+    },
+    {
+      "id": "weight-decay",
+      "category": "training",
+      "term": "权重衰减（Weight decay）",
+      "aliases": ["权重衰减", "L2 正则化", "权重惩罚", "衰减"],
+      "body": "权重衰减是每一步施加的小惩罚，把每个权重往零拉一点，与检测损失无关。它是大多数 YOLO 配方里的主要正则化器：太小，模型记住训练画面；太大，模型缓慢地欠拟合，而且没有任何戏剧性的症状，所以这个错误很难被发现。在普通 SGD 里，权重衰减与 L2 正则化是同一个更新；在 Adam 里不是，因为自适应分母会重新缩放惩罚 —— 这正是 AdamW 用解耦修掉的差别。它和学习率一起调，而不是单独调。",
+      "related": ["adamw", "optimizer", "overfitting", "learning-rate"]
+    },
+    {
+      "id": "ap50",
+      "category": "evaluation",
+      "term": "IoU 0.5 平均精确率（AP50）",
+      "expansion": "IoU 0.50 下的平均精确率",
+      "aliases": ["AP50", "AP@50", "mAP@50", "IoU 0.5 平均精确率"],
+      "body": "AP50 是在单一匹配阈值 IoU ≥ 0.50 下计算的平均精确率，因此只要框大致盖住物体、不必贴得很紧，就能算作匹配。它是 COCO 阈值区间里最宽松的一端，也直接对应 PASCAL VOC 的 mAP@0.5：YOLOv1 与 v2 公布的是 VOC mAP@0.5，v5 及之后公布的是 COCO val2017 上的 mAP@50-95。AP50 与 AP75 差距很大，通常指向框回归或标签分配，而不是骨干网络 —— 检测器找到了物体，却没有把框收紧。",
+      "related": ["average-precision", "iou-threshold", "map", "box-regression", "coco-val2017"]
+    },
+    {
+      "id": "average-precision",
+      "category": "evaluation",
+      "term": "平均精确率（Average precision）",
+      "aliases": ["平均精确率", "平均精度", "AP", "PR 曲线面积"],
+      "body": "平均精确率把某一个类别的精确率-召回率曲线压成一个数：在各召回水平上对精确率插值，再对召回率从 0 到 1 积分。COCO 取 101 个召回点；其头条指标 mAP@50-95 再把逐类 AP 在十个 IoU 阈值上平均，最后对类别取平均；没有真值实例的类别会被排除，而不是记为零分。由于用到了整条曲线，AP 不依赖某个选定的置信度阈值，只依赖匹配 IoU、检测数量上限与数据划分 —— 所以这些都必须写进协议。",
+      "related": ["precision-recall-curve", "map", "ap50", "precision", "recall"]
+    },
+    {
+      "id": "benchmark-protocol",
+      "category": "evaluation",
+      "term": "基准协议（Benchmark protocol）",
+      "aliases": ["基准协议", "评测协议", "对比协议", "测试条件"],
+      "body": "基准协议是一个分数背后的完整条件集合：数据集与划分、输入分辨率、匹配 IoU 阈值、置信度与 NMS 设置、检测数量上限、TTA、一对多还是一对一检测头，以及速度数字对应的硬件与数值精度。只有这些条件全部一致，两个数字才能排名；否则差异可能来自协议，而不是模型。本站的家族注释之所以写明数据集、输入尺寸以及注明的 epoch 或延迟硬件，正是为此；它也会标出 v1/v2（VOC）、v3/v4（test-dev）以及 v10 端到端与 v26 带 NMS 的行不能直接比较。",
+      "related": ["coco-val2017", "coco-test-dev", "test-time-augmentation", "latency", "map"]
+    },
+    {
+      "id": "coco-test-dev",
+      "category": "evaluation",
+      "term": "COCO test-dev 测试集（COCO test-dev）",
+      "expansion": "Common Objects in Context test-dev 划分",
+      "aliases": ["COCO test-dev", "COCO 测试集", "test-dev", "COCO 留出测试集"],
+      "body": "COCO test-dev 是标注不公开的 COCO 留出划分；预测要提交到评估服务器，由服务器返回分数。它比 val2017 更大，也是完全留出的，但图像不同，所以 test-dev 的 AP 与 val2017 的 AP 不能互换：YOLOv3 与 v4 报告的是 test-dev 数字，因此它们的行不能直接与 v5 及之后的 val2017 行排名。报告必须写明划分，因为同一架构、同一输入尺寸在两个集合上仍会得到两个不同的数。",
+      "related": ["coco-val2017", "benchmark-protocol", "dataset-split", "map"]
+    },
+    {
+      "id": "coco-val2017",
+      "category": "evaluation",
+      "term": "COCO val2017 验证集（COCO val2017）",
+      "expansion": "Common Objects in Context 2017 验证划分",
+      "aliases": ["COCO val2017", "COCO 验证集", "val2017", "COCO 2017 验证集"],
+      "body": "COCO val2017 是 COCO 2017 检测数据集的 5,000 张验证图像划分，也是这里介绍的各 YOLO 家族的标准评分集：模型卡上说的 COCO 精度，通常就是在 640 px 下这个划分上的 mAP@50-95。它的 80 个类别、101 点 AP 插值、IoU 区间与每图 100 个检测的上限都是协议的一部分，只有这些条件与输入尺寸都一致，分数才可比。它的规模也小到让逐类 AP 与小目标切片的误差变宽，而且它与 COCO test-dev 不是同一批数据。",
+      "related": ["coco-test-dev", "benchmark-protocol", "map", "ap50", "dataset-split"]
+    },
+    {
+      "id": "confidence-interval",
+      "category": "evaluation",
+      "term": "置信区间（Confidence interval）",
+      "aliases": ["置信区间", "CI", "误差棒", "区间估计"],
+      "body": "置信区间给验证分数加一个范围，说明如果重新抽样验证图像，分数会波动多大。常用做法是对图像做自助法（bootstrap）：有放回地反复抽取验证集，每次都重算 mAP，再取这些分数的分布范围作为区间。它把“mAP 高了 0.4”翻译成“两个区间重叠，这是一次平局”，这才是小验证集上的诚实读法；区间重叠意味着排名尚未分出胜负，而不是两个模型完全相同。报告分数时要一并给出区间宽度：大验证集上的窄区间和几十张照片上的宽区间，是两种不同强度的结论。",
+      "related": ["noise-floor", "benchmark-protocol", "data-slice", "map", "dataset-split"]
+    },
+    {
+      "id": "confusion-matrix",
+      "category": "evaluation",
+      "term": "混淆矩阵（Confusion matrix）",
+      "aliases": ["混淆矩阵", "混淆表", "误差矩阵"],
+      "body": "混淆矩阵按真实类别与预测类别统计预测数量，对角线是正确的匹配，非对角线格子是类别错误。Ultralytics 的验证图把预测放在纵轴、真实放在横轴，并按真实类别对每一列归一化，所以读一列就是看“这个类别都去了哪里”；其他工具会转置坐标轴或按行归一化，因此矩阵必须连同轴标签与归一化方向一起公布。对角线很强、却有一对明显的离对角线时，这是类别体系的问题，而不是优化器设置：两类要么在分辨率下无法区分，要么标注本身没有分开；背景行与背景列则分别对应漏检与幻觉。",
+      "related": ["data-slice", "class-taxonomy", "false-positive", "false-negative", "ground-truth"]
+    },
+    {
+      "id": "data-slice",
+      "category": "evaluation",
+      "term": "数据切片（Data slice）",
+      "aliases": ["数据切片", "切片", "子集", "分组"],
+      "body": "数据切片是按某一个条件从评估集中选出的子集 —— 白天与夜晚、雨天、物体尺寸、摄像头、站点或距离 —— 单独评分，而不是混进总指标。总体 mAP 会掩盖某个召回率崩塌的切片，所以切片把“模型不行”变成“模型在夜间不行”，而只有后者能指向修法。切片条件来自问题定义里写下的部署条件，而不是碰巧存在的元数据字段；样本太少的切片得不出任何结论，正确动作是补采数据，而不是解读那个分数。",
+      "related": ["distribution-shift", "confusion-matrix", "dataset-split", "average-precision"]
+    },
+    {
+      "id": "distribution-shift",
+      "category": "evaluation",
+      "term": "分布偏移（Distribution shift）",
+      "aliases": ["分布偏移", "数据分布漂移", "协变量偏移", "域偏移"],
+      "body": "分布偏移指验证或部署数据与训练数据来自不同的分布 —— 新摄像头、新站点、新季节或新的光照条件。它在曲线上的特征是：验证损失从第一个 epoch 起就比训练损失差，并大致保持平行，而不是过拟合那种逐渐张开的缺口；mAP 可能偏低但稳定。解法是数据，不是正则化：采集并标注新条件下的样本，或按站点划分数据，让缺口在部署前就暴露出来。数据增强能缩小已知的偏移，却无法凭空造出缺失的场景。",
+      "related": ["dataset-split", "data-slice", "data-leakage", "overfitting"]
+    },
+    {
+      "id": "false-negative",
+      "category": "evaluation",
+      "term": "假阴性（False negative）",
+      "aliases": ["假阴性", "FN", "漏检", "漏报"],
+      "body": "假阴性是在评估阈值下没有任何预测认领的真值物体 —— 被漏掉的物体。它可能因为模型从未响应、最优框分数低于置信度阈值、框被 NMS 抑制，或框被分到了错误类别；只有第一种是纯粹的检测失败。假阴性拉低召回率，并且与真阳性互为镜像：同一条匹配规则既能给出匹配，也能取消匹配，所以召回率并不只是模型本身的属性。在混淆矩阵里，漏检对应“真实类别被预测为背景”的那些格子。",
+      "related": ["recall", "true-positive", "false-positive", "confidence-threshold", "nms"]
+    },
+    {
+      "id": "false-positive",
+      "category": "evaluation",
+      "term": "假阳性（False positive）",
+      "aliases": ["假阳性", "FP", "误检", "虚警"],
+      "body": "假阳性是在评估阈值下没有匹配到任何真值框的预测：背景上的框、已被认领物体的重复框、类别错误的框，或者松到无法算匹配的定位。它降低精确率，却不改变找到的物体数量，所以高召回、低精确的运行通常需要提高置信度阈值，或补充更多负样本图像。在逐类匹配中，一次类别混淆会给预测类别记一个假阳性、给真实类别记一个假阴性，同一个错误因此被计了两次。",
+      "related": ["precision", "true-positive", "false-negative", "negative-image", "confidence-threshold"]
+    },
+    {
+      "id": "fps",
+      "category": "evaluation",
+      "term": "每秒帧数（FPS）",
+      "expansion": "每秒帧数",
+      "aliases": ["帧率", "每秒帧数", "帧速率", "FPS 数值"],
+      "body": "FPS 是每秒帧数：流水线在一秒内完成的图像数量；逐帧串行处理时，它就是每帧耗时的倒数。它取决于整条路径 —— 输入尺寸、模型、后端、数值精度、NMS 与绘制 —— 也取决于硬件，所以脱离设备、批大小与输入分辨率的 FPS 数字没有意义。YOLOv1 公布的 45 FPS 是在 Titan X 上、448 px 输入下测得的；推理台的实时 FPS 计量的是浏览器循环，而不是基准测试。批处理带来的高吞吐，并不等于单帧低延迟。",
+      "related": ["latency", "benchmark-protocol", "gflops", "parameters"]
+    },
+    {
+      "id": "gflops",
+      "category": "evaluation",
+      "term": "十亿浮点运算（GFLOPs）",
+      "expansion": "十亿次浮点运算",
+      "aliases": ["GFLOPs", "十亿浮点运算", "计算量", "浮点运算量"],
+      "body": "GFLOPs 是在给定输入尺寸下，一次前向传播所需的十亿次浮点运算量，常用作与硬件无关的粗略计算量代理。它随分辨率、层数与通道宽度增长，所以只有输入尺寸相同时 GFLOPs 才可比较 —— YOLOv3 在 320 px 下的 38.97 与后来 640 px 的数字是不同测量。更低的 GFLOPs 往往意味着更低延迟，但并不成比例：内存访问、算子形状、并行度与运行时后端决定这些运算被利用得如何，所以模型库可以按 GFLOPs 排序，而延迟要单独测量。",
+      "related": ["parameters", "latency", "input-resolution", "benchmark-protocol"]
+    },
+    {
+      "id": "latency",
+      "category": "evaluation",
+      "term": "延迟（Latency）",
+      "aliases": ["延迟", "推理时间", "单帧耗时", "响应时间"],
+      "body": "延迟是从送入一张图到拿到最终检测结果所经过的时间，通常以每张图的毫秒数报告。它包含哪些步骤本身就是声明的一部分：预处理与 letterbox、网络前向、解码与 NMS 都可以计入或不计入，而硬件、运行时、数值精度与批大小又会改变结果。YOLOv6、v10 与 v13 公布的是 T4 上 TensorRT FP16 的延迟，那是该部署栈上的测量，不是浏览器里的数字；任何速度对比都需要同样的限定，而浏览器计算图按批大小 1 运行。",
+      "related": ["fps", "benchmark-protocol", "gflops", "quantisation"]
+    },
+    {
+      "id": "noise-floor",
+      "category": "evaluation",
+      "term": "噪声地板（Noise floor）",
+      "aliases": ["噪声地板", "噪声底", "测量噪声", "波动幅度"],
+      "body": "噪声地板是指没有发生任何实质变化时指标自己会波动的幅度：有限的验证数据、检查点之间的随机性以及阈值效应都会贡献噪声。它不是 mAP 的固定属性，而是评估集与协议的属性，所以必须估计 —— 对验证图像做自助法，或把同一配置重复跑几次，都能给出它的量级。小于噪声地板的差距就是平局，不管名义上哪个检查点领先；在几十张图上，这个地板可能有几个点宽。把噪声地板写进实验记录，才能阻止每周的“新提升”其实只是运气。",
+      "related": ["confidence-interval", "benchmark-protocol", "dataset-split", "map"]
+    },
+    {
+      "id": "parameters",
+      "category": "evaluation",
+      "term": "参数量（Parameters）",
+      "aliases": ["参数量", "参数", "模型参数", "参数规模"],
+      "body": "参数量是模型内部可学习的数值总数 —— 卷积核、批归一化的缩放与偏移、偏置，以及 v8 到 v13 检测头里的 DFL 投影权重 —— 通常以百万计。它决定检查点的文件大小与保存权重所需的内存，却不直接决定每张图的计算量：参数很多的层如果只在少量位置上运行，计算仍可能很便宜。本站预置卡的参数量是从导出的计算图上测得的；家族表格（包括对比页的行）采用论文公布值，拿不到就留空而不是估算 —— v1–v4 的论文未公布参数量。",
+      "related": ["gflops", "latency", "checkpoint", "quantisation"]
+    },
+    {
+      "id": "precision",
+      "category": "evaluation",
+      "term": "精确率（Precision）",
+      "aliases": ["精确率", "查准率", "精确度", "检测精确率"],
+      "body": "精确率是 TP / (TP + FP)：在检测器保留下来的框中，与同类真值框在给定 IoU 阈值下匹配成功的比例。它描述的是某一个工作点，而不是模型本身，因为提高置信度阈值会删掉低分框，精确率通常上升而召回率下降；匹配按类别进行，所以在狗的标注上预测为猫的框会拉低猫的精确率。它必须与召回率一起在精确率-召回率曲线上读，而且检测器只输出一个正确的框就能得到 1.0，所以单独看没有意义。",
+      "related": ["recall", "true-positive", "false-positive", "precision-recall-curve", "confidence-threshold"]
+    },
+    {
+      "id": "precision-recall-curve",
+      "category": "evaluation",
+      "term": "精确率-召回率曲线（Precision-recall curve）",
+      "aliases": ["PR 曲线", "P-R 曲线", "精确率-召回率曲线", "查准率-查全率曲线"],
+      "body": "精确率-召回率曲线把置信度阈值从高扫到低，并画出精确率随召回率的变化。把所有预测按分数排序，逐个往下走，每一步重新统计 TP、FP、FN，再把得到的（召回率，精确率）点连起来。曲线之所以呈锯齿状，是因为每加入一个框只会新增一个真阳性或一个假阳性，所以实现会做插值 —— COCO 取 101 个召回点 —— 平均精确率就是这条插值包络下的面积。若一个模型在整条曲线上都压过另一个，它在每个工作点上都更好；若两条曲线交叉，谁更优就取决于阈值。",
+      "related": ["average-precision", "confidence-threshold", "precision", "recall", "map"]
+    },
+    {
+      "id": "recall",
+      "category": "evaluation",
+      "term": "召回率（Recall）",
+      "aliases": ["召回率", "查全率", "灵敏度", "检测召回率"],
+      "body": "召回率是 TP / (TP + FN)：在给定 IoU 与置信度阈值下，被检测器找到的真值物体占全部真值物体的比例。漏掉的物体就是假阴性，无论模型从未响应、分数低于阈值，还是框在 NMS 中被抑制，因此召回率与精确率受同一个工作点控制。它按类别、按 IoU 阈值分别计算；一次类别错误会取消一个真阳性，同时给真实类别记一个假阴性、给预测类别记一个假阳性。小目标召回率通常是最弱的切片。",
+      "related": ["precision", "false-negative", "confidence-threshold", "precision-recall-curve", "iou-threshold"]
+    },
+    {
+      "id": "test-time-augmentation",
+      "category": "evaluation",
+      "term": "测试时增强（Test-time augmentation）",
+      "expansion": "测试时增强",
+      "aliases": ["测试时增强", "TTA", "测试时数据增强", "多尺度测试"],
+      "body": "测试时增强把同一张图的多份变换副本 —— 水平翻转、多个尺度，有时是裁剪 —— 分别送入模型，再在评分前把预测合并，通常通过 NMS。它能换回一些精度，代价是成比例增加的推理量，所以应计入延迟预算，而不是当作免费收益。它还会改变可比性：带 TTA 的分数与不带 TTA 的分数不是同一套协议，因此指标注释必须写明；YOLOv7 的表格就明确说明其数字不含 TTA。",
+      "related": ["nms", "latency", "benchmark-protocol", "map"]
+    },
+    {
+      "id": "true-positive",
+      "category": "evaluation",
+      "term": "真阳性（True positive）",
+      "aliases": ["真阳性", "TP", "正确检测", "命中"],
+      "body": "真阳性是与真值框类别相同、且 IoU 达到评估阈值的预测；每个真值框只能被认领一次。匹配按置信度从高到低进行，因此同一物体上分数最高的框拿走这次匹配，第二个框就变成假阳性；在狗的标注上预测为猫的框即使 IoU 为 1.0 也不算真阳性。真阳性是精确率与召回率共用的分子，所以一条匹配规则同时决定这两个数，也解释了为什么 NMS 与置信度阈值会改变指标。",
+      "related": ["false-positive", "false-negative", "iou-threshold", "precision", "ground-truth"]
+    },
+    {
+      "id": "annotation-guideline",
+      "category": "data",
+      "term": "标注规范（Annotation guideline）",
+      "aliases": ["标注规范", "标注指南", "标注规则", "标注手册"],
+      "body": "标注规范是让两个标注员对同一张图产出同一条标签的成文规则：什么算一个实例、框贴多紧、遮挡到什么程度仍算可见、被画面裁掉的物体标不标、拿不准的案例送到哪里。它的目标是一致性而不是完美，因为稳定偏移的框可以被学习，而周一画紧、周五画松的框是模型无法与信号区分的噪声。一轮校准 —— 所有人标同样的三十张图，分歧用来更新文本 —— 把文档从个人意见变成判例。复查抽样也正是对照这份规范来审计的。",
+      "related": ["ground-truth", "label-noise", "class-taxonomy", "confusion-matrix"]
+    },
+    {
+      "id": "class-imbalance",
+      "category": "data",
+      "term": "类别不平衡（Class imbalance）",
+      "aliases": ["类别不平衡", "长尾", "类别倾斜", "稀有类别"],
+      "body": "类别不平衡是真实数据集的常态形状：一两个头部类别贡献了大多数实例，一条长尾上的稀有类别各自只有寥寥几个。朴素 mAP 按类别取平均，所以强头部能把均值抬起来，而长尾停在个位数的 AP —— 长尾往往才是应用真正在乎的。稀有类的正样本更少、梯度噪声更大、验证实例也更少，所以它的逐类 AP 误差棒更宽。报告逐类 AP 时要附上实例数，并用有针对性的采集或合并来补长尾，而不是加 epoch。",
+      "related": ["average-precision", "class-taxonomy", "data-slice", "map"]
+    },
+    {
+      "id": "class-index",
+      "category": "data",
+      "term": "类别索引（Class index）",
+      "aliases": ["类别索引", "类别编号", "类号", "类别 ID"],
+      "body": "类别索引是类别在数据集 names 列表中的从零开始的位置，写在每条 YOLO 标签行的第一个数字上。行里只存这个整数，所以离开列表它就没有意义：重命名类别不影响标签有效性，而在列表中间插入一个类会悄悄给后面所有行重新编号，不动任何标签文件就把整个集合改坏。这就是为什么追加是唯一安全的修改，也是为什么导出应把 names 和逐类计数一起交付。只给 nc 不给 names 时，Ultralytics 会把类别命名为 class_0、class_1……",
+      "related": ["class-taxonomy", "annotation-guideline", "ground-truth", "output-contract"]
+    },
+    {
+      "id": "class-taxonomy",
+      "category": "data",
+      "term": "类别体系（Class taxonomy）",
+      "aliases": ["类别体系", "分类体系", "类别列表", "标签体系"],
+      "body": "类别体系是数据集与检查点共享的有序类别名列表，以及决定“什么算这个类的一个实例”的定义。它首先是产品决定，其次才是标注决定：骑手和自行车算一个物体还是两个，会改变标签、混淆模式以及 mAP 的含义；把视觉上毫不相干的物体揉进一个类，会把这个类自己的 AP 压在天花板下。顺序也是契约的一部分，因为标签存的是从零开始的索引；新类追加、旧类废弃，永不重新编号。类别数被写进检查点，所以改类别体系意味着重新开始一次运行。",
+      "related": ["class-index", "class-imbalance", "annotation-guideline", "output-contract", "confusion-matrix"]
+    },
+    {
+      "id": "data-leakage",
+      "category": "data",
+      "term": "数据泄漏（Data leakage）",
+      "aliases": ["数据泄漏", "数据泄露", "泄漏", "训练测试污染"],
+      "body": "数据泄漏是指验证集或测试集的信息以任何路径进入训练或模型选择：重复与近重复图像跨划分出现、归一化统计量或词表在全量数据上拟合、增强把图像内容从一张复制到另一张，或者反复偷看测试分数。模型因此看起来比实际更好，症状往往是“分数好得可疑”，而不是报错。修复要靠结构：按实体划分、所有变换只在训练集上拟合、测试集在最终评估前保持不动 —— 因为泄漏通常是被怀疑出来的，而不是被工具发现的。",
+      "related": ["dataset-split", "near-duplicate", "label-noise", "benchmark-protocol"]
+    },
+    {
+      "id": "dataset-split",
+      "category": "data",
+      "term": "数据集划分（Dataset split）",
+      "aliases": ["数据集划分", "数据划分", "训练验证测试划分", "划分"],
+      "body": "数据集划分把每张图像分到训练、验证或测试集，三者职责不同：优化器只能接触训练集，所有模型与阈值决策都在验证集上做，测试集则在决策冻结后只报告一次。比例是惯例 —— 80/20 与 90/10 都站得住 —— 但划分必须被记录，而且不能重新洗牌，因为一次新的洗牌会让模型又偷看一次验证集。独立性的单位决定划分规则：视频帧、同一站点或同一病人的图像会重复时，按视频、站点或病人分组；模型要面向未来泛化时，用时间划分。",
+      "related": ["data-leakage", "near-duplicate", "overfitting", "benchmark-protocol"]
+    },
+    {
+      "id": "label-noise",
+      "category": "data",
+      "term": "标签噪声（Label noise）",
+      "aliases": ["标签噪声", "标注噪声", "标签错误", "标注不一致"],
+      "body": "标签噪声是指与图像或与标注规范不一致的标注：某天画松、另一天画紧的框，写错的类别索引，某些帧标了、另一些帧漏掉的物体。模型会把这种不一致当作信号来拟合，于是训练损失可能停在零以上的平台上，验证损失反复波动，mAP 停滞 —— 这个特征说明限制来自标签，而不是训练调度。继续加 epoch 只会更糟；正确做法是成文规范加抽样复查，然后针对出问题的模式做定向重标，而不是重标整个数据集。",
+      "related": ["annotation-guideline", "ground-truth", "overfitting", "confusion-matrix", "false-negative"]
+    },
+    {
+      "id": "near-duplicate",
+      "category": "data",
+      "term": "近重复图像（Near-duplicate）",
+      "aliases": ["近重复图像", "近重复", "重复帧", "近似重复"],
+      "body": "近重复图像不是逐字节相同，却展示几乎同一个场景：连续的视频帧、同一物体的连拍、原图的裁剪或缩放、同一份文档的两次扫描。随机划分会把这样的图像对撒到训练集与验证集两边，模型于是可以认出记住过的场景，而不是学会泛化，验证分数在没有真实能力的情况下升高。文件哈希只能抓住完全相同的副本，所以实际检查要比较感知哈希或降采样缩略图；结构性修法是按来源划分 —— 同一视频的所有帧、同一扫描的所有裁剪都留在同一侧。",
+      "related": ["data-leakage", "dataset-split", "label-noise"]
+    },
+    {
+      "id": "negative-image",
+      "category": "data",
+      "term": "负样本图像（Negative image）",
+      "aliases": ["负样本图像", "背景图", "负样本", "无目标图像"],
+      "body": "负样本图像是一张不含任何目标类别的训练图片 —— 空荡的街道，或一张与部署摄像头视角相似的背景画面。它教分类分支认识背景长什么样，这是精确率的另一半：只在富含物体的画面上训练的模型会认为物体无处不在，并在空场景里幻觉出物体。在 YOLO 标注格式里，负样本是一个空的 .txt 文件；Ultralytics 也接受缺失的标签文件并将其当作背景，所以这种缺失必须是有意为之，而不是漏标。负样本要用部署摄像头采集，并覆盖模型会遇到的各类条件。",
+      "related": ["false-positive", "data-augmentation", "annotation-guideline", "class-imbalance"]
+    },
+    {
+      "id": "delegate",
+      "category": "runtime",
+      "term": "委托（Delegate）",
+      "aliases": ["委托", "委派", "算子委托", "委托后端"],
+      "body": "委托是 LiteRT 把计算图中的算子交给其后端执行的实现，例如 WebGPU 委托或 XNNPACK 的 CPU 路径。委托并不保证逐算子成立：在没有 JSPI 的浏览器上，无法被完全加速的计算图会整体回退到 WASM，因此 worker 会读取已编译模型的 `isFullyAccelerated` 标志，只有它为真时才报告 WebGPU。实验台的“加速覆盖”一行显示完全加速或部分加速，这也解释了为什么有 GPU 的机器仍可能由 WASM 作答。没有这项检查，界面就会声称一个从未运行的加速器。",
+      "related": ["wasm-backend", "web-worker", "numeric-precision", "latency"]
+    },
+    {
+      "id": "model-cache",
+      "category": "runtime",
+      "term": "模型缓存（Model cache）",
+      "aliases": ["模型缓存", "已编译模型", "模型存储", "本地模型缓存", "模型库缓存"],
+      "body": "模型缓存指 `yolo-engine` 这个 IndexedDB 数据库：浏览器内编译的 `.pt` 会存成两条记录，元数据（标签、任务、输入尺寸、解码器）放在 `compiledModels`，导出的 `.tflite` 字节放在 `compiledBytes`。加载缓存模型时，字节以 `ArrayBuffer` 读出并交给 worker，因此再次访问可以跳过导入与导出步骤。模型库的“你的模型”列表与实验台选择器读取同一个存储，单独删除或“重置所有数据”都会清掉记录。内置预置模型不在这个缓存里，它们是站点主机提供的静态文件。",
+      "related": ["persistent-storage", "storage-quota", "web-worker"]
+    },
+    {
+      "id": "numeric-precision",
+      "category": "runtime",
+      "term": "数值精度（Numeric precision）",
+      "aliases": ["数值精度", "浮点精度", "fp16 精度", "fp32 精度"],
+      "body": "数值精度是后端用来存储和计算权重、激活值的数字格式。WASM/XNNPACK 路径按 fp32 计算，而 LiteRT 的 WebGPU 加速器让大多数算子跑在 fp16 上，因此同一计算图的框坐标可能相差不到一个像素，临界分数也可能跨过置信度阈值。应用会报告实际运行的后端，不会把 fp16 的结果说成 fp32；一致性校验用余弦相似度而不是逐位相等来表达允许的差距。加载器还会拒绝输入张量不是 float32 的计算图，低精度导出不会被悄悄喂进去。",
+      "related": ["numerical-parity", "quantisation", "delegate", "confidence-threshold"]
+    },
+    {
+      "id": "numerical-parity",
+      "category": "runtime",
+      "term": "数值一致性（Numerical parity）",
+      "aliases": ["数值一致性", "数值对齐", "数值等价", "一致性校验", "容差校验"],
+      "body": "数值一致性指同一网络的两套实现产生在规定容差内一致的输出，而不是逐位相同。校验流程把每个引擎计算图当作 fp32 参考，将同一计算图导出为 `.tflite`，再给两者喂同一份确定性输入：WASM 上最大绝对误差须小于 640 像素单位下的 1e-2 或相对误差 1e-5，WebGPU 上则要求余弦相似度不低于 0.9999。它能在错误框到达学习者之前，抓住导出过程静默改变计算图的情况，`pnpm smoke:parity` 会让构建失败，而不是盲目相信转换结果。",
+      "related": ["numeric-precision", "delegate", "wasm-backend", "benchmark-protocol"]
+    },
+    {
+      "id": "persistent-storage",
+      "category": "runtime",
+      "term": "持久化存储（Persistent storage）",
+      "aliases": ["持久化存储", "持久存储", "存储保护", "防清除"],
+      "body": "持久化存储是一种按源授予的许可，用来请浏览器在磁盘紧张时不要自动清除本站数据；`navigator.storage.persist()` 发起申请，`persisted()` 读取当前状态。“关于”页提供“申请存储保护”，并显示保护已启用或未启用，因为浏览器可能在不弹窗的情况下直接批准或拒绝。它保护的是 IndexedDB 等本地数据免受静默清除，不能阻止用户手动清除站点数据，也不会同步任何内容。没有这项许可时，已编译模型即使当初保存成功，也可能在两次访问之间消失。",
+      "related": ["storage-quota", "model-cache"]
+    },
+    {
+      "id": "quantisation",
+      "category": "runtime",
+      "term": "量化（Quantisation）",
+      "aliases": ["量化", "模型量化", "低精度量化", "int8 量化", "权重量化"],
+      "body": "量化降低模型存储或计算所用的精度，例如把 float32 转为 float16，或用校准集转成 int8，以较小的精度代价换取更小的文件、更少的内存带宽和更快的算子。它属于部署决策：YOLOv6 在设计时就以易于量化为目标，而本构建中的计算图保持 float32，加载器会拒绝非 float32 的输入张量。这里还出现两种更窄的含义：WebGPU 的许多算子以 fp16 计算，一致性校验把它当作精度差异；深度面板把相对深度映射到 0–255 以便显示。两者都不是整数量化模型。",
+      "related": ["numeric-precision", "numerical-parity", "model-cache", "depth-estimation"]
+    },
+    {
+      "id": "storage-quota",
+      "category": "runtime",
+      "term": "存储配额（Storage quota）",
+      "aliases": ["存储配额", "配额", "存储上限", "可用容量"],
+      "body": "存储配额是浏览器对“此源最多能保存多少数据”的估算，以及当前已用量；`navigator.storage.estimate()` 同时返回这两个数字，并把 IndexedDB、缓存和其他同源存储放在同一份预算下。侧栏的 LOCAL STORAGE 条与“关于”页的“配额”一行读取这份估算，因此已编译模型的字节会体现为已用量的一部分，而不是另一个独立数字。配额只是建议值：磁盘紧张时浏览器可以清除数据，数字也可能变化；浏览器不支持该 API 时得到的是“无估算”，而不是零。界面因此会显示容量未知。",
+      "related": ["persistent-storage", "model-cache", "quantisation"]
+    },
+    {
+      "id": "warm-up-run",
+      "category": "runtime",
+      "term": "预热运行（Warm-up run）",
+      "aliases": ["预热运行", "预热推理", "暖机运行", "首次预热"],
+      "body": "预热运行是编译完成后、用户看到第一帧之前额外执行的一次推理，用来把首次运行才发生的核函数编译与缓冲区分配提前付掉，而不是计入帧耗时。worker 先喂入一个全零张量，连续运行两次计算图，丢弃结果，把第二次的耗时记为 `warmMs`；`compileMs` 则只覆盖编译本身。实验台把这两个数字显示为“编译”和“预热运行”，从而把计算图与着色器的准备成本，和一帧的稳态成本分开。它是运行时测量，与训练中的学习率预热无关。",
+      "related": ["latency", "benchmark-protocol", "delegate", "fps"]
+    },
+    {
+      "id": "wasm-backend",
+      "category": "runtime",
+      "term": "WASM 后端（WASM backend）",
+      "expansion": "WebAssembly 后端",
+      "aliases": ["WASM 后端", "WebAssembly 后端", "CPU 回退", "WASM 回退", "XNNPACK 后端"],
+      "body": "WASM 后端通过 LiteRT 的 WebAssembly 构建执行导出的计算图，CPU 算子由 XNNPACK 提供。当运行环境没有 WebGPU 适配器、用户选择 `?backend=wasm`，或 WebGPU 编译与首次调度失败时，都会走这条路径；无法被完全委托的计算图最终也落在这里，因此报告的后端与实际执行者一致。由于未提供 threaded 与 JSPI 构建，它不需要跨源隔离，但速度大约比 WebGPU 慢一个数量级，所以回退时更适合 nano、small 这类小模型。性能面板的“后端”一行会显示它。",
+      "related": ["delegate", "latency", "web-worker", "numeric-precision"]
+    },
+    {
+      "id": "web-worker",
+      "category": "runtime",
+      "term": "浏览器工作线程（Web Worker）",
+      "aliases": ["工作线程", "网页工作线程", "后台 worker", "推理 worker", "Web Worker 线程"],
+      "body": "Web Worker 是独立于页面主线程的 JavaScript 执行环境，不共享 DOM，因此模块化 worker 可以承载 LiteRT、完成 letterbox 预处理、执行模型并解码输出，而不阻塞渲染。主线程把 ImageBitmap 以转移方式发送过去，像素是移交而不是复制，返回的只有数量受限的检测结果或稠密任务结果。把张量分配、推理和逐类 NMS 都留在主线程之外，摄像头帧循环才能保持流畅；若某次调用卡住，看门狗会终止并重建 worker。所有推理路径都走这个边界，包括内置预置模型和浏览器内编译的 `.pt` 产物。",
+      "related": ["delegate", "wasm-backend", "latency", "post-processing"]
+    },
+    {
+      "id": "acceptance-test",
+      "category": "tasks",
+      "term": "验收测试（Acceptance test）",
+      "aliases": ["验收测试", "验收标准", "通过标准", "可判定标准"],
+      "body": "验收测试是产品层面可判定的通过与失败标准，应在收集图像之前写好：一个指标、一个阈值、指标必须成立的数据切片，以及错误预算。“在闸口验证集上，IoU 0.5 的人物召回率高于 0.9，且夜间帧至少占该切片的 20%”是可测的，“用 YOLO”则不是。它同时确定输出契约，因为框、掩码和单个分数由不同指标评判；它也为项目设定了终点，达到写下的数字就是停止收集、开始交付的时刻。若需求无法写成这种形式，通常说明任务本身还没定义清楚。",
+      "related": ["precision", "recall", "average-precision", "data-slice", "output-contract"]
+    },
+    {
+      "id": "depth-estimation",
+      "category": "tasks",
+      "term": "深度估计（Depth estimation）",
+      "aliases": ["深度估计", "深度图", "相对深度", "单目深度"],
+      "body": "深度估计为每个像素预测一个深度值，但 `-depth` 检测头输出的是相对深度，而不是米制距离：YOLO26 导出使用 `exp(cal_a · log depth + cal_b)`，并把对数深度截断在 `[-4, 5]`，因此数值只在某个未知尺度下有意义。解码器裁出 letterbox 后的内容区域，用平滑后的逐帧范围做归一化，再保存为供色带使用的 `0–255` 图。评估因此必须考虑尺度，例如 AbsRel 和 δ < 1.25；没有说明对齐方式时，绝不能把深度图与米制基准比较。它回答场景中“谁更近”，而不是某个点“多少米远”。",
+      "related": ["quantisation", "semantic-segmentation", "output-contract"]
+    },
+    {
+      "id": "image-classification",
+      "category": "tasks",
+      "term": "图像分类（Image classification）",
+      "aliases": ["图像分类", "图片分类", "分类", "单标签分类"],
+      "body": "图像分类为整张图分配一个标签：计算图返回 `[1, C]` 的分数向量，解码器给出概率最高的五个类别。内置 `-cls` 图携带 1000 个 ImageNet 类别；由于共享 worker 对所有输入都做 letterbox 而不是中心裁剪，其构图预处理并不是专用分类器会采用的方式。每张图一个标签的标注和判定都便宜，因此当产品只问“是不是缺陷”而不问“在哪里”时，分类是更合适的第一问。它与检测共享骨干，只换成分类任务头。",
+      "related": ["object-detection", "output-contract", "class-index", "semantic-segmentation"]
+    },
+    {
+      "id": "instance-segmentation",
+      "category": "tasks",
+      "term": "实例分割（Instance segmentation）",
+      "aliases": ["实例分割", "实例掩码", "掩膜分割", "分割"],
+      "body": "实例分割为每个被检测到的物体返回独立掩码，因此两辆相接的汽车仍是两个实例，而不是一个区域。YOLO11 分割导出在 `[1, 4 + C + 32, 8400]` 的检测头中携带框、类别分数和 32 个掩码系数，并额外输出 `[1, 32, 160, 160]` 的原型掩码；保留下来的框通过 `sigmoid(系数 · 原型) >= 0.5` 得到掩码，按原型分辨率绘制，一个格子对应输入中的 4×4 像素。训练标签是多边形，评估同时考察框是否正确与掩码是否重叠；YOLO26 在此没有分割模板，演示使用 YOLO11 图。掩码在 NMS 之后计算，所以开销随保留下来的框数增长。",
+      "related": ["semantic-segmentation", "object-detection", "output-contract", "iou"]
+    },
+    {
+      "id": "object-detection",
+      "category": "tasks",
+      "term": "目标检测（Object detection）",
+      "aliases": ["目标检测", "物体检测", "检测", "框检测"],
+      "body": "目标检测为每个物体预测一个框和一个类别分数，因此一张图可以返回多个答案，而不是一个标签。内置的 COCO 导出在 640 像素下保留原始检测头布局 `[1, 84, 8400]`：四个框边界加 80 个类别分数，分布在步长 8/16/32 的网格上，解码时做置信度阈值、反向 letterbox 与逐类 NMS。这个输出契约决定了检测需要框标注、基于 IoU 的评估和 mAP 而不是准确率，也决定了当产品必须知道每个物体在哪里时，检测是最低要求。它是本运行时的默认任务，姿态、旋转框与实例分割都复用它输出的框。",
+      "related": ["bounding-box", "nms", "map", "image-classification", "output-contract"]
+    },
+    {
+      "id": "object-tracking",
+      "category": "tasks",
+      "term": "目标跟踪（Object tracking）",
+      "aliases": ["目标跟踪", "多目标跟踪", "轨迹 ID", "IoU 跟踪"],
+      "body": "目标跟踪为每个检测分配跨帧保持的身份，把逐帧的框列表变成轨迹。本运行时使用 IoU 跟踪器：把每个检测贪心地匹配到重叠度最高且超过 0.3 的同类轨迹，没有匹配就新建 id，未匹配的轨迹最多保留 15 帧。类别检查是必要的，因为只看 IoU 会把卡车改标成汽车却保留原 id；短暂的漏检则由最大存活帧数桥接。它纯属后处理，没有外观模型或卡尔曼滤波，所以快速运动、遮挡和拥挤场景仍可能交换 id。",
+      "related": ["iou", "post-processing", "object-detection"]
+    },
+    {
+      "id": "obb",
+      "category": "tasks",
+      "term": "定向边界框（Oriented bounding box）",
+      "aliases": ["旋转框", "定向框", "有向边界框", "OBB 旋转框"],
+      "body": "旋转框在矩形上增加了一个角度，因此船只或斜向裂缝可以被紧密框住，而不必用背景填充。OBB 导出在 `[1, 20, 8400]` 的检测头中携带 15 个 DOTA v1 类别分数、框和 1 个角度；解码器由中心、边长与角度重建四个角点，逐点反向 letterbox，再用多边形 IoU 做抑制。角度具有周期性：179° 与 −1° 描述同一个矩形，交换宽高则相当于四分之一圈，因此角度不能直接用减法比较。这对航拍图像尤其重要：轴对齐框会大量重叠，NMS 因此变得含糊。",
+      "related": ["object-detection", "iou", "aspect-ratio", "bounding-box"]
+    },
+    {
+      "id": "output-contract",
+      "category": "tasks",
+      "term": "输出契约（Output contract）",
+      "aliases": ["输出契约", "输出约定", "输出布局", "输出形状约定"],
+      "body": "输出契约规定模型返回什么：张量形状、轴顺序、坐标约定、类别顺序，以及每个通道的含义。`[1, 84, 8400]` 是原始一对多检测头，包含框边界与 80 个 COCO 分数；`[1, 300, 6]` 则是已去重的端到端列表；解码器比较通道数与类别数，判断是否存在 objectness 分支。契约必须在标注与训练之前确定，因为框、掩码和单个类别标签需要不同的标注、损失与评估。解码器会拒绝无法归类的形状，形状漂移因此直接报错，而不是画出看似合理却错误的结果。",
+      "related": ["decoder", "task-head", "object-detection", "tensor-layout", "acceptance-test"]
+    },
+    {
+      "id": "pose-estimation",
+      "category": "tasks",
+      "term": "姿态估计（Pose estimation）",
+      "aliases": ["姿态估计", "人体姿态", "关键点检测", "骨架估计"],
+      "body": "姿态估计返回物体上有序的关键点，通常是人：`-pose` 导出把人物框、一个置信度分数和 17 个 COCO 关键点打包进 `[1, 56, 8400]`，每个关键点为 `x, y, visibility`。visibility 通道表示该关节存在且未被遮挡的置信度，因此叠加层会丢弃低分关键点以及依赖它们的骨架边。它复用检测器的框与 NMS，再把关键点附加到每个保留下来的检测上，所以姿态图是任务头而不是新的检测器。帧间的关键点抖动有一部分来自后处理与分辨率，而不只是模型本身。",
+      "related": ["object-detection", "output-contract", "confidence-threshold"]
+    },
+    {
+      "id": "semantic-segmentation",
+      "category": "tasks",
+      "term": "语义分割（Semantic segmentation）",
+      "aliases": ["语义分割", "逐像素分类", "类别图", "语义分割图"],
+      "body": "语义分割为每个像素分配类别，不保留物体身份，因此相邻的两个行人会合并成同一个类别区域。YOLO26n 模板在步长 8 上输出 `[1, 19, 80, 80]` 的 logits；解码器逐格取 argmax，并用 19 类 Cityscapes 配色绘制，而全分辨率预置也可能输出 `[1, C, 640, 640]`。这里没有 NMS，也没有逐物体置信度；街景中背景占主导，像素准确率并不可靠，因此 mIoU 或逐类 IoU 才是诚实的指标。当边界本身就是决策依据时 —— 例如可行驶区域或天空 —— 这个契约才合适。",
+      "related": ["instance-segmentation", "object-detection", "class-index", "output-contract"]
+    },
+    {
+      "id": "task-head",
+      "category": "tasks",
+      "term": "任务头（Task head）",
+      "aliases": ["任务头", "任务分支", "任务专用头", "逐任务检测头"],
+      "body": "任务头是把共享特征转成特定输出的最后阶段：检测返回框与类别，姿态返回关键点，OBB 返回旋转框，实例分割返回掩码，语义分割返回类别图，分类返回一个分布，深度返回逐像素图。骨干与颈部仍是同一类特征提取器；任务头改变通道数、损失与解码器，因此同一套架构可以派生多个任务，而不必变成另一种检测器。本构建中每个任务头是独立的 `.tflite`，清单里的 `task` 决定解码器与期望输出布局，浏览器内编译的 `.pt` 也把同一字段写进元数据。实验台的任务行会切换这些任务头，并重绘各自的输出。",
+      "related": ["backbone", "decoder", "output-contract", "detection-head"]
+    }
+  ]
+}

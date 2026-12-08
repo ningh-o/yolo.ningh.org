@@ -1,0 +1,47 @@
+node_modules/
+dist/
+build/
+.react-router/
+.DS_Store
+*.local
+*.log
+coverage/
+.vite/
+.venv/
+.playwright/
+artifacts/
+.pi/
+
+# LiteRT runtime + .tflite graphs are staged by `pnpm prepare:litert` from
+# @litertjs/core and the exported checkpoints; `pnpm assets:fetch` restores the
+# published graphs. Only the manifest describes them, and it is generated.
+public/litert/
+
+# Model weights live in a release, not in git. `assets.lock.json` pins every
+# file's byte length and SHA-256; `pnpm assets:fetch` restores them (CI does it
+# before the build, a maintainer checkout already has them on disk). Graph JSON,
+# templates and the manifests stay tracked: they are small and define the
+# inventory.
+# Engine graphs are compiled from the official .pt checkpoints at build time
+# (`pnpm prepare:engine`); only the inventory, the templates and the generated
+# manifest are tracked.
+public/engine/*.json
+!public/engine/manifest.json
+public/engine/*.bin
+public/engine/*.bin.part-*
+# Importable copy of the served manifest (Vite forbids imports from public/).
+app/lib/engine/manifest.generated.json
+.assets-pt/
+.assets-release/
+
+# Maintainer-only m/l/x export pack (regenerate with scripts/export-tflite.py)
+.model-assets/
+
+# Address of the running dev/preview server, written by scripts/start-server.mjs
+.vite-server.json
+.tmp/
+/tmp/
+
+# Python bytecode from the maintainer export scripts
+__pycache__/
+*.pyc

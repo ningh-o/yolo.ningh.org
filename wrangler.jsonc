@@ -1,0 +1,12 @@
+{
+  "name": "yolo-lab",
+  "compatibility_date": "2026-11-27",
+  // The site is prerendered; this Worker only serves build/client as static
+  // assets. No script, no bindings, no runtime. `public/_headers` (copied into
+  // build/client) is honoured by Workers static assets and sets the cache
+  // policy; `not_found_handling` serves the build's top-level 404.html.
+  "assets": {
+    "directory": "./build/client",
+    "not_found_handling": "404-page"
+  }
+}

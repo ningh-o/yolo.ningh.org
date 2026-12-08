@@ -1,0 +1,61 @@
+name: Deploy yolo.ningh.org
+
+on:
+  push:
+    branches:
+      - deploy
+
+run-name: Deploy yolo.ningh.org (${{ github.ref_name }})
+
+concurrency:
+  group: deploy-yolo-ningh-org
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  YOLO_ASSETS_BASE_URL: ${{ vars.YOLO_ASSETS_BASE_URL }}
+  # Keep the AGPL source offer on the repository root. App documentation links
+  # append /blob/HEAD/, so a /tree/<sha> URL here would break those links.
+  VITE_SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v7
+      # pnpm/action-setup reads the exact version from package.json's
+      # packageManager field, keeping local, CI and deploy installs aligned.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      # Weight blobs are release assets, never git inputs. Cache only the
+      # locked downloads; prepare:engine rebuilds generated graphs at build time.
+      - name: Cache model weights
+        uses: actions/cache@v4
+        with:
+          path: |
+            .assets-pt/*.pt
+            public/litert/*.tflite
+            public/litert/*.tflite.part-*
+          key: assets-${{ hashFiles('assets.lock.json') }}
+      - run: pnpm assets:fetch:release
+
+      # The deploy branch has its own full gate because ci.yml intentionally
+      # runs only on master/main. Nothing reaches Cloudflare after a failed gate.
+      - run: pnpm verify
+
+      - name: Deploy only yolo.ningh.org
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: 4.42.0
+          command: deploy
+          workingDirectory: .

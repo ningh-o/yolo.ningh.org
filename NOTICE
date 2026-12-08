@@ -1,0 +1,58 @@
+YOLO Lab
+Copyright (C) 2025 ningh-o
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License along
+with this program. If not, see <https://www.gnu.org/licenses/>.
+
+Because this is a network-accessible application, section 13 of the AGPL
+requires that users interacting with it over a network be offered the
+Corresponding Source. The source link in the application chrome points at the
+repository configured by VITE_SOURCE_URL; keep it public and in sync with the
+deployed build.
+
+Third-party components:
+
+- Ultralytics YOLOv5 / YOLOv8 / YOLO11 / YOLO26 code and checkpoints: AGPL-3.0.
+  https://github.com/ultralytics/ultralytics
+- LiteRT.js (@litertjs/core): Apache-2.0. https://github.com/google-ai-edge/LiteRT
+- TensorFlow.js (@tensorflow/tfjs and the wasm/webgpu backends): Apache-2.0.
+  https://github.com/tensorflow/tfjs — a devDependency used by the parity and
+  backend smoke tests only; it is not part of the shipped application bundle.
+- COCO class names and benchmark numbers: COCO Consortium / Ultralytics docs.
+- Fonts: Space Grotesk (SIL OFL 1.1), JetBrains Mono (SIL OFL 1.1); the
+  @fontsource-variable/space-grotesk and @fontsource-variable/jetbrains-mono
+  packages are SIL OFL 1.1 as well.
+
+Bundled JavaScript libraries (all shipped in the static bundle):
+
+- React and React DOM: MIT. https://react.dev
+- React Router: MIT. https://reactrouter.com
+- clsx: MIT. https://github.com/lukeed/clsx
+- fflate: MIT. https://github.com/101arrowz/fflate
+- idb: ISC. https://github.com/jakearchibald/idb
+- katex: MIT. https://katex.org — its font files are SIL OFL 1.1
+  (Computer Modern-derived), https://github.com/KaTeX/katex-fonts
+- lucide-react: ISC. https://lucide.dev
+- Tailwind CSS v4: MIT. https://tailwindcss.com
+
+Demo images under public/samples/ are used only as inference demos. bus.jpg,
+zidane.jpg, boats.jpg, vehicles.jpg, home-objects.jpg and
+african-wildlife.jpg come from the Ultralytics assets release (AGPL-3.0);
+hero-detections.jpg is a screenshot of the bundled YOLO11n graph running on
+bus.jpg. baseball.jpg and bear.jpg are demo images whose origin is not recorded
+in this repository; they are shipped only as inference demos and should be
+replaced with attributed images (or their source documented) before a public
+redistribution relies on them.
+
+Model weights retain their upstream licenses. Do not publish the LiteRT graphs or
+engine weight parts under more permissive terms than the checkpoints they were
+derived from.

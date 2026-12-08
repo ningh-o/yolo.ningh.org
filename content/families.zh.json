@@ -1,0 +1,1990 @@
+{
+  "families": [
+    {
+      "id": "v1",
+      "name": "YOLOv1",
+      "year": 2015,
+      "month": "June",
+      "authors": "Joseph Redmon, Santosh Divvala, Ross Girshick, Ali Farhadi",
+      "org": "University of Washington, Allen Institute for AI",
+      "status": "historic",
+      "tagline": "一个网络、一次前向、无需区域提议。",
+      "summary": "第一代 YOLO 把检测建模为单一回归问题：一个卷积网络对整幅图像只读一次，直接输出边界框与类别分数，从而去掉了 2015 年主流检测器中占统治地位的“先生成提议、再分类”的两段式流水线。它以牺牲一部分定位精度换来了任何基于区域的方法都无法企及的速度。",
+      "paper": {
+        "title": "You Only Look Once: Unified, Real-Time Object Detection",
+        "url": "https://arxiv.org/abs/1506.02640"
+      },
+      "code": "https://github.com/pjreddie/darknet",
+      "license": "Public research code",
+      "highlights": [
+        "检测被表述为从图像像素到框坐标与类别概率的一次回归。",
+        "图像被划分为 7 x 7 网格；每个单元格预测两个框与两个置信度。",
+        "每张图像只用单个卷积网络评估一次，不存在提议阶段。",
+        "在检测数据上做端到端训练，使用为此专门设计的平方和误差目标函数。",
+        "在 Titan X 上以 45 FPS 达到 VOC 2007 的 63.4 mAP，比同期流水线快约一个数量级。"
+      ],
+      "architecture": {
+        "input": "448 x 448 RGB，无锚框先验，7 x 7 责任网格",
+        "backbone": "24 层卷积（darknet）后接两个全连接层",
+        "neck": "无 —— 最深的卷积特征图直接送入全连接层",
+        "head": "7 x 7 x 30 张量：每格两个带置信度的框，再加 20 个类别分数",
+        "activation": "斜率为 0.1 的 Leaky ReLU，最后一层为线性输出",
+        "normalization": "无 —— 原始网络没有批归一化，仅在全连接层使用 dropout",
+        "anchors": "无 —— 宽高直接以平方根形式回归",
+        "anchorMode": "anchor-free",
+        "assignment": "包含真值中心的单元格负责该目标；在它的两个框中，只训练当前 IoU 最高的那一个",
+        "losses": [
+          "中心偏移量以及 sqrt(width)、sqrt(height) 上的平方和误差",
+          "框置信度上的平方和误差，对不含目标的单元格做降权",
+          "每格类别概率上的平方和误差"
+        ],
+        "strides": [64],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "448 x 448 输入",
+            "kind": "input",
+            "detail": "图像被缩放到 448 x 448。没有锚框、没有特征金字塔，也没有多尺度输出。"
+          },
+          {
+            "id": "stem",
+            "label": "7x7/2 卷积 stem",
+            "kind": "stem",
+            "detail": "步长为 2 的 64 个滤波器，后接 2 x 2 最大池化；此后网络只会继续下采样。"
+          },
+          {
+            "id": "darknet",
+            "label": "Darknet 卷积堆叠",
+            "kind": "backbone",
+            "detail": "1 x 1 降维层与 3 x 3 卷积层交替堆叠，在进入分类头之前把通道数推到 1024。"
+          },
+          {
+            "id": "pooling",
+            "label": "池化链",
+            "kind": "backbone",
+            "detail": "四个 2 x 2、步长 2 的最大池化，随后一个 3 x 3、步长 2 的卷积，把 448 降到 7，生成每个单元格负责一个目标的 7 x 7 网格。"
+          },
+          {
+            "id": "fc",
+            "label": "全连接 4096 -> 1470",
+            "kind": "head",
+            "detail": "两个全连接层把展平后的 7 x 7 x 1024 特征图重新解释为 7 x 7 x 30 的回归输出。"
+          },
+          {
+            "id": "predictor",
+            "label": "7 x 7 预测器",
+            "kind": "head",
+            "detail": "每个单元格输出两个 (x, y, w, h, confidence) 形式的框，再加上 20 个类别分数；单元格的类别分布是单一 softmax，因此各类别相互竞争。"
+          },
+          {
+            "id": "nms",
+            "label": "逐类别 NMS",
+            "kind": "output",
+            "detail": "置信度先做阈值过滤，再逐类别抑制；只有 98 个网格候选，因此 NMS 开销很低。"
+          }
+        ]
+      },
+      "changes": [
+        "用一个回归网络替代了“先区域提议、再分类”的流水线。",
+        "彻底去掉了独立的区域提议阶段与特征重采样阶段。",
+        "在整幅图像上以单一复合损失端到端训练检测。",
+        "让实时视频检测变得实用：45 FPS，而当时精度较高的基于区域的检测器只有几 FPS。"
+      ],
+      "strengths": [
+        "在其所处世代中速度极快",
+        "单个网络、单个损失、一次前向",
+        "基于整幅图像进行推断，因此背景误检相对少见"
+      ],
+      "limits": [
+        "每格只有两个框，遇到小目标或密集目标时会失效",
+        "定位误差占主导，对非常规宽高比尤其明显",
+        "没有批归一化，且分类器对分辨率敏感",
+        "每格一个目标的空间约束是一道硬性上限"
+      ],
+      "legacy": "YOLOv1 确立了单次检测（single-shot detection）作为区域提议的可信替代方案；此后每个家族都保留了一次前向的框架，只改变框的参数化方式、分配方式与监督方式。",
+      "variants": [
+        {
+          "size": "base",
+          "label": "YOLO",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "在 Titan X 上以 45 FPS 达到 VOC 2007 的 63.4 mAP@0.5；VOC 2012 上为 57.9 mAP@0.5。"
+        },
+        {
+          "size": "fast",
+          "label": "Fast YOLO",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "VOC 2007 上在 Titan X 上以 155 FPS 达到 52.7 mAP@0.5；卷积滤波器更少，输出布局相同。"
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO 项目页面",
+          "url": "https://pjreddie.com/darknet/yolo/"
+        },
+        {
+          "label": "Darknet 源码",
+          "url": "https://github.com/pjreddie/darknet"
+        }
+      ],
+      "metricsNote": "YOLOv1 早于 COCO-val2017 的惯例：论文报告的是 448 px 下 PASCAL VOC 2007 的 mAP@0.5（YOLO 为 63.4，Fast YOLO 为 52.7）。参数量与 FLOPs 未公布，这些数字也无法与后续家族的 COCO val2017 行直接比较。"
+    },
+    {
+      "id": "v2",
+      "name": "YOLOv2 / YOLO9000",
+      "year": 2016,
+      "month": "December",
+      "authors": "Joseph Redmon, Ali Farhadi",
+      "org": "University of Washington, Allen Institute for AI",
+      "status": "historic",
+      "tagline": "更好、更快、更强：锚框、批归一化与 9000 个类别。",
+      "summary": "YOLOv2 逐一攻破了 YOLOv1 的弱点：全面加入批归一化、用 k-means 聚类得到锚框、直接位置预测、保留细节的 passthrough 通路，以及高分辨率分类器微调。随后的 YOLO9000 借助 WordTree 在检测数据与分类数据上联合训练，可检测 9000 多个类别。",
+      "paper": {
+        "title": "YOLO9000: Better, Faster, Stronger",
+        "url": "https://arxiv.org/abs/1612.08242"
+      },
+      "code": "https://github.com/pjreddie/darknet",
+      "license": "Public research code",
+      "highlights": [
+        "在每个卷积层之后加入批归一化，并去掉 dropout。",
+        "锚框尺寸由对真值框尺寸做 k-means 聚类得到。",
+        "直接位置预测：对中心偏移 (tx, ty) 做 sigmoid，使每个框的中心保持在自身单元格内。",
+        "passthrough 层把 26 x 26 的细节带入 13 x 13 的预测特征图。",
+        "借助 WordTree 的检测与分类联合训练，得到覆盖 9000 多个类别的 YOLO9000。",
+        "两阶段训练：先在 224 px 上训练分类器，再在 448 px 上微调，然后进入检测训练。"
+      ],
+      "architecture": {
+        "input": "416 x 416 RGB（在 320 至 608 之间做多尺度训练），13 x 13 网格",
+        "backbone": "Darknet-19：19 层 3 x 3 卷积，每次池化后通道数翻倍",
+        "neck": "passthrough 层：把 26 x 26 x 512 拆成四个象限，再拼接为 13 x 13 x 2048",
+        "head": "单个卷积预测层，每格 5 个锚框，没有全连接层",
+        "activation": "网络内使用斜率 0.1 的 Leaky ReLU；sigmoid 只约束单元格偏移 (tx, ty)，而 tw、th 与置信度保持线性输出",
+        "normalization": "每个卷积之后都做批归一化",
+        "anchors": "5 组 k-means 尺寸聚类，作用于单一的 stride-32 网格",
+        "anchorMode": "anchor-based",
+        "assignment": "真值框被分配给其中心所在单元格中形状 IoU 最高的锚框",
+        "losses": [
+          "sigmoid 编码的框偏移 (tx, ty) 与对数空间 (tw, th) 上的平方和误差",
+          "目标置信度（objectness）上的平方和误差，并对背景加权",
+          "类别概率上的平方和误差（YOLO9000 联合训练时使用层次 softmax）"
+        ],
+        "strides": [32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "416 x 416 输入",
+            "kind": "input",
+            "detail": "多尺度训练每 10 个 batch 在 320 至 608 之间切换分辨率，使网络学会在多种尺寸下运行。"
+          },
+          {
+            "id": "stem",
+            "label": "Darknet-19 stem",
+            "kind": "stem",
+            "detail": "3 x 3 卷积搭配批归一化与 Leaky ReLU；每次 2 x 2 池化之后通道数翻倍。"
+          },
+          {
+            "id": "darknet19",
+            "label": "Darknet-19 主体",
+            "kind": "backbone",
+            "detail": "19 层卷积加上五个最大池化，把 416 的输入降到 13 x 13 x 1024 的特征图；比 VGG-16 更便宜，精度还更高。"
+          },
+          {
+            "id": "passthrough",
+            "label": "passthrough 通路",
+            "kind": "neck",
+            "detail": "把 26 x 26 x 512 的特征图重排为四个 13 x 13 x 512 的块，再与深层特征拼接，从而恢复细粒度的定位线索。"
+          },
+          {
+            "id": "head",
+            "label": "5 锚框卷积头",
+            "kind": "head",
+            "detail": "先用 3 x 3 卷积升到 1024 通道，再用 1 x 1 卷积为每个单元格输出 5 组 (tx, ty, tw, th, to) 以及类别分数。"
+          },
+          {
+            "id": "wordtree",
+            "label": "WordTree（YOLO9000）",
+            "kind": "aux",
+            "detail": "WordTree 由 ImageNet 名词经 WordNet 构建，COCO 与 ImageNet 两套标签都被映射到 synset，因此分类图像与检测图像能在同一次训练中混合使用。"
+          },
+          {
+            "id": "nms",
+            "label": "解码 + NMS",
+            "kind": "output",
+            "detail": "按锚框解码偏移量，然后逐类别做抑制。"
+          }
+        ]
+      },
+      "changes": [
+        "锚框取代了直接的宽高回归。",
+        "批归一化在全网取代 dropout。",
+        "passthrough 层为粗糙的预测网格补充了精细的空间细节。",
+        "在检测训练之前先做高分辨率（448 px）的分类器微调。",
+        "在标签层次结构上做检测与分类的联合训练。"
+      ],
+      "strengths": [
+        "锚框先验让框回归容易学习得多",
+        "批归一化允许更高的学习率，并取代了其他正则化手段",
+        "依然很快：在 Titan X 上以 67 FPS 达到 VOC 2007 的 76.8 mAP",
+        "YOLO9000 的方案证明检测可以从分类数据中受益"
+      ],
+      "limits": [
+        "单一的 stride-32 网格在小目标上仍然偏弱",
+        "锚框聚类依赖具体数据集，换数据需要重新聚类",
+        "平方和误差只是 IoU 的粗糙替代指标"
+      ],
+      "legacy": "锚框、批归一化与多尺度训练成为此后五年 YOLO 版本的默认工具箱，k-means 锚框配方一直沿用到 v8 取消锚框为止。",
+      "variants": [
+        {
+          "size": "416",
+          "label": "YOLOv2 @ 416",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "VOC 2007 上在 Titan X 上以 67 FPS 达到 76.8 mAP@0.5。"
+        },
+        {
+          "size": "544",
+          "label": "YOLOv2 @ 544",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "在 Titan X 上以 40 FPS 达到 VOC 2007 的 78.6 mAP@0.5。"
+        },
+        {
+          "size": "9000",
+          "label": "YOLO9000",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": null,
+          "note": "在 ImageNet 检测验证集上为 19.7 mAP@0.5（200 个类别中只有 44 个有检测标注），但仍可检测 9000 多个类别，因为它在 COCO 与 ImageNet 上联合训练。"
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO9000 项目页面",
+          "url": "https://pjreddie.com/darknet/yolo9000/"
+        },
+        {
+          "label": "Darknet 源码",
+          "url": "https://github.com/pjreddie/darknet"
+        }
+      ],
+      "metricsNote": "YOLOv2 报告的是 PASCAL VOC 2007 的 mAP@0.5，而非 COCO val2017：416 px 下为 76.8，544 px 下为 78.6。论文未公布参数量与 FLOPs，因此两者留空（null），而不做估算。"
+    },
+    {
+      "id": "v3",
+      "name": "YOLOv3",
+      "year": 2018,
+      "month": "April",
+      "authors": "Joseph Redmon, Ali Farhadi",
+      "org": "University of Washington",
+      "status": "historic",
+      "tagline": "三个尺度、更强的骨干，依然只做一次前向。",
+      "summary": "YOLOv3 是一次增量却决定性的升级：残差结构的 Darknet-53 骨干、三个尺度上的预测，以及用独立 logistic 分类器取代 softmax。它保持了单次前向的速度特性，同时把与 RetinaNet 级别检测器的差距大幅缩小。",
+      "paper": {
+        "title": "YOLOv3: An Incremental Improvement",
+        "url": "https://arxiv.org/abs/1804.02767"
+      },
+      "code": "https://github.com/pjreddie/darknet",
+      "license": "Public research code",
+      "highlights": [
+        "Darknet-53 使用残差连接、完全不用池化，以更少的层数达到 ResNet-101 的骨干质量。",
+        "在三个尺度（步长 32、16、8）上预测，分别对应小、中、大目标。",
+        "每个类别使用独立的 logistic 分类器取代 softmax，允许标签重叠。",
+        "9 个 k-means 锚框，每个尺度 3 个。",
+        "608 px 下达到 20+ FPS，AP50 与 RetinaNet 相当而所用算力只是后者的一小部分（57.9 对 57.5 AP50；平均 AP 为 33.0 对 39.1）。"
+      ],
+      "architecture": {
+        "input": "默认 416 x 416（评估了 320 至 608），基于锚框",
+        "backbone": "Darknet-53：53 层卷积，含残差跳连，并用步长卷积代替池化",
+        "neck": "FPN 风格的上采样并拼接路径，从 stride 32 逐级上到 stride 8",
+        "head": "步长 32、16、8 上的三个锚框头，各自预测目标置信度与独立的类别 logits",
+        "activation": "斜率 0.1 的 Leaky ReLU",
+        "normalization": "每个卷积之后都做批归一化",
+        "anchors": "9 组聚类，每个尺度 3 组",
+        "anchorMode": "anchor-based",
+        "assignment": "每个真值分配给 IoU 最高的锚框；非最优但与某个真值的重叠超过 0.5 的锚框被忽略（不产生目标置信度梯度），其余所有锚框都作为负样本",
+        "losses": ["目标置信度上的二元交叉熵", "类别 logits 上的二元交叉熵", "框偏移上的平方和误差"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "416 x 416 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB；网络是全卷积的，因此任何能被 32 整除的尺寸都可以。"
+          },
+          {
+            "id": "darknet53",
+            "label": "Darknet-53",
+            "kind": "backbone",
+            "detail": "包含 1 x 1 stem 在内共 53 层卷积；下采样由残差单元与步长卷积完成，任何位置都没有最大池化。"
+          },
+          {
+            "id": "residual",
+            "label": "残差单元",
+            "kind": "backbone",
+            "detail": "先用 1 x 1 压缩、3 x 3 扩张，再把输入加回；沿堆叠依次重复 1、2、8、8、4 次。"
+          },
+          {
+            "id": "upsample",
+            "label": "FPN 上采样 + 拼接",
+            "kind": "neck",
+            "detail": "13 x 13 的深层特征上采样 2 倍后与 26 x 26 的特征图拼接，再上采样到 52 x 52，从而得到三个预测层级。"
+          },
+          {
+            "id": "heads",
+            "label": "3 个锚框头",
+            "kind": "head",
+            "detail": "每个层级预测 3 个框，每个框为 4 个偏移、1 个目标置信度与 80 个类别 logits；一小段 3 x 3 卷积堆叠之后接一个 1 x 1 卷积。"
+          },
+          {
+            "id": "loss",
+            "label": "多标签监督",
+            "kind": "head",
+            "detail": "各类别独立打分，因此同一个框可以同时带有多个标签 —— 对类别彼此重叠的情形很有用。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "在三个层级上做逐类别非极大值抑制。"
+          }
+        ]
+      },
+      "changes": [
+        "单尺度预测变为三尺度金字塔。",
+        "Darknet-19 由残差结构的 Darknet-53 骨干取代。",
+        "softmax 分类改为每类独立的 logistic 分类器。",
+        "锚框数量从单个网格上的 5 个增加到三个网格上的 9 个。",
+        "目标置信度损失与类别损失由平方和误差改为二元交叉熵。"
+      ],
+      "strengths": ["小目标召回率比 v2 好得多", "简单、无依赖的 C 实现", "在 320 至 416 px 下每 FLOP 的精度非常出色"],
+      "limits": [
+        "锚框仍需针对每个数据集手工聚类",
+        "框回归使用平方和误差，而不是 IoU 目标",
+        "那个时代的训练代码相比后来的框架较为单薄"
+      ],
+      "legacy": "YOLOv3 在多年里一直是默认的“经典”检测器，至今仍是许多论文对比的基线；它的三层锚框头原封不动地沿用到了 v4 与 v5。",
+      "variants": [
+        {
+          "size": "320",
+          "label": "YOLOv3 @ 320",
+          "paramsM": null,
+          "gflops": 38.97,
+          "map5095": 28.2
+        },
+        {
+          "size": "416",
+          "label": "YOLOv3 @ 416",
+          "paramsM": null,
+          "gflops": 65.86,
+          "map5095": 31.0
+        },
+        {
+          "size": "608",
+          "label": "YOLOv3 @ 608",
+          "paramsM": null,
+          "gflops": 140.69,
+          "map5095": 33.0
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO 项目页面",
+          "url": "https://pjreddie.com/darknet/yolo/"
+        },
+        {
+          "label": "Darknet 源码",
+          "url": "https://github.com/pjreddie/darknet"
+        }
+      ],
+      "metricsNote": "YOLOv3 论文在 320、416、608 px 下报告的 COCO AP@50-95。该论文的对比表借自 Focal Loss 论文（Lin 等人），即 COCO test-dev 2017 而非 val2017，因此这些行无法与 v5 及之后的版本直接比较。参数量未公布；Darknet 项目页面列出了 FLOPs：320、416、608 px 下分别为 38.97、65.86、140.69 Bn。"
+    },
+    {
+      "id": "v4",
+      "name": "YOLOv4",
+      "year": 2020,
+      "month": "April",
+      "authors": "Alexey Bochkovskiy, Chien-Yao Wang, Hong-Yuan Mark Liao",
+      "org": "Academia Sinica (IIS), with independent researcher Alexey Bochkovskiy",
+      "status": "legacy",
+      "tagline": "一整套 bag of freebies（免费赠品包）与 bag of specials（特价包）技巧，为单张消费级 GPU 调优。",
+      "summary": "YOLOv4 是一次工程性综合：它把 CSPDarknet53、SPP、PANet、Mish、马赛克增强、自对抗训练、CmBN、DropBlock 与 CIoU 损失组合成一个可在单张 1080 Ti 或 2080 Ti 上训练的检测器。在 V100 上它以约 65 FPS 达到 43.5 AP，同时在大实验室之外也能复现。",
+      "paper": {
+        "title": "YOLOv4: Optimal Speed and Accuracy of Object Detection",
+        "url": "https://arxiv.org/abs/2004.10934"
+      },
+      "code": "https://github.com/AlexeyAB/darknet",
+      "license": "Public research code",
+      "highlights": [
+        "采用跨阶段部分连接（CSP）的 CSPDarknet53 骨干减少了重复梯度。",
+        "SPP 模块配合 PANet 颈部，聚合空间信息与语义信息。",
+        "马赛克四图增强与自对抗训练拓宽了数据分布。",
+        "CIoU 损失取代平方和框误差；DropBlock 与标签平滑提供正则化。",
+        "在 V100 上以 65 FPS 达到 43.5 AP，精度相当时比 EfficientDet 快一倍。",
+        "论文对每一项设计选择都做了消融，因此这套配方是可核查的，而非口口相传的经验。"
+      ],
+      "architecture": {
+        "input": "416、512 或 608 的 RGB，基于锚框，训练时使用马赛克与 SAT 增强",
+        "backbone": "CSPDarknet53（把 Darknet-53 拆成跨阶段部分结构），后接 5 x 5 / 9 x 9 / 13 x 13 的 SPP 模块",
+        "neck": "PANet 的自顶向下加自底向上聚合，并使用 Mish 与 CmBN",
+        "head": "YOLOv3 风格的三尺度锚框头，加入网格敏感度修正与基于 IoU 阈值的多锚框匹配",
+        "activation": "骨干与颈部使用 Mish",
+        "normalization": "交叉小批量归一化（CmBN），在一个小批量窗口内收集统计量",
+        "anchors": "9 组聚类，每层 3 组；当 IoU 超过阈值时，一个真值会训练多个锚框",
+        "anchorMode": "anchor-based",
+        "assignment": "最优 IoU 锚框，加上所有超过 IoU 阈值的锚框，并对 sigmoid 做网格敏感度修正",
+        "losses": ["目标置信度上的二元交叉熵", "类别分数上的二元交叉熵", "CIoU 框回归"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "608 x 608 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB，仅在训练时使用马赛克（四图拼接）与自对抗增强。"
+          },
+          {
+            "id": "stem",
+            "label": "CSPDarknet53 stem",
+            "kind": "stem",
+            "detail": "用 3 x 3 步长卷积取代池化，使感受野在卷积堆叠内部增长。"
+          },
+          {
+            "id": "csp",
+            "label": "CSP 残差块",
+            "kind": "backbone",
+            "detail": "输入被拆分；其中一半经过 1 x 1 / 3 x 3 卷积后再拼接回来，减少重复的梯度信息。"
+          },
+          {
+            "id": "spp",
+            "label": "SPP（5、9、13）",
+            "kind": "neck",
+            "detail": "用三种核做最大池化并与输入拼接：算力只增加约 0.5%，换来 2.7 的 AP50 提升。"
+          },
+          {
+            "id": "pan",
+            "label": "PANet + CmBN",
+            "kind": "neck",
+            "detail": "先做自顶向下的语义融合，再做自底向上的定位；批统计量跨一个小批量窗口收集，而不是只用一个。"
+          },
+          {
+            "id": "head",
+            "label": "3 个锚框头",
+            "kind": "head",
+            "detail": "在 YOLOv3 头上把 sigmoid 乘以大于 1.0 的系数，使落在网格边界上的目标依然可学。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "逐类别抑制；基于 IoU 阈值的多锚框损失让每个目标保留多个正样本锚框。"
+          }
+        ]
+      },
+      "changes": [
+        "在 Darknet-53 骨干中加入 CSP 拆分与 SPP。",
+        "在 FPN 自顶向下路径之外加入 PANet 颈部。",
+        "Mish 取代 Leaky ReLU 成为主要激活函数。",
+        "CIoU 取代平方和框回归。",
+        "马赛克、SAT、CmBN 与 DropBlock 进入训练配方。"
+      ],
+      "strengths": [
+        "可在单张 8 至 16 GB 的消费级 GPU 上训练",
+        "在其世代中每 FLOP 的精度非常强",
+        "论文记录了每一项消融，因此配方可核查"
+      ],
+      "limits": [
+        "超参数空间非常大，难以精确复现",
+        "基于 IoU 阈值的锚框匹配在不同数据集上不够稳健",
+        "C 实现与配套工具，已被 PyTorch 生态取代",
+        "马赛克这类重增强需要很长的训练计划"
+      ],
+      "legacy": "YOLOv4 是 Darknet 血统的最后一个主流版本；它的 bag of freebies（免费赠品包）成为 YOLOv5 产品化的基线训练配方。",
+      "variants": [
+        {
+          "size": "416",
+          "label": "YOLOv4 @ 416",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": 41.2
+        },
+        {
+          "size": "512",
+          "label": "YOLOv4 @ 512",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": 43.0
+        },
+        {
+          "size": "608",
+          "label": "YOLOv4 @ 608",
+          "paramsM": null,
+          "gflops": null,
+          "map5095": 43.5
+        }
+      ],
+      "sources": [
+        {
+          "label": "Darknet（YOLOv4）仓库",
+          "url": "https://github.com/AlexeyAB/darknet"
+        }
+      ],
+      "metricsNote": "YOLOv4 论文在 416、512、608 px 下报告的 COCO AP@50-95，其评估集为 COCO test-dev 2017 而非 val2017。论文未公布 YOLOv4 的参数量与 FLOPs；后续对比（例如 YOLOv7 论文的表 1）重新给出其 640 px 下为 64.4 M 参数、142.8 GFLOPs。"
+    },
+    {
+      "id": "v5",
+      "name": "YOLOv5",
+      "year": 2020,
+      "month": "May",
+      "authors": "Glenn Jocher et al.",
+      "org": "Ultralytics",
+      "status": "legacy",
+      "tagline": "一个仓库，覆盖所有部署目标。",
+      "summary": "YOLOv5 把检测研究变成了产品：整洁的 PyTorch 代码库、一组经过细致缩放的检查点、可导出 ONNX/TensorRT/CoreML，以及工程师真正能操作的训练循环。它成为一代应用视觉团队的参考实现。",
+      "code": "https://github.com/ultralytics/yolov5",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "单个 YAML 模型描述即可从 nano 缩放到 extra-large。",
+        "强增强配方（马赛克、copy-paste、HSV、mixup）结合数据加载器的自动调参。",
+        "提供 ONNX、TorchScript、TensorRT、CoreML 与 TFLite 的导出流水线。",
+        "基于锚框的三层级 PANet 头，带目标置信度。",
+        "让达到部署水准的训练在研究实验室之外也变得可及。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，基于锚框的分配",
+        "backbone": "CSPDarknet53，使用 Focus / 卷积 stem 与 C3 模块",
+        "neck": "SPPF 后接 PANet 的自顶向下 + 自底向上路径",
+        "head": "步长 8、16、32 上的三个锚框检测头",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "9 个可学习锚框，每个输出层 3 个",
+        "anchorMode": "anchor-based",
+        "assignment": "形状比例锚框匹配（wh 比值低于阈值），并做 ±0.5 的跨网格邻近扩展",
+        "losses": ["BCE 目标置信度", "BCE 分类", "CIoU 框回归"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "RGB，letterbox 缩放到 32 的整数倍。"
+          },
+          {
+            "id": "focus",
+            "label": "Focus / stem",
+            "kind": "stem",
+            "detail": "早期版本使用 space-to-depth 式下采样；后来替换为更便于导出的 6 x 6 卷积。"
+          },
+          {
+            "id": "c3",
+            "label": "C3 x N",
+            "kind": "backbone",
+            "detail": "跨阶段部分模块先拆分通道，在一条分支上跑瓶颈结构，然后再合并。"
+          },
+          {
+            "id": "sppf",
+            "label": "SPPF",
+            "kind": "neck",
+            "detail": "在 5、9、13 的感受野上做串行最大池化，开销比 SPP 低得多。"
+          },
+          {
+            "id": "pan",
+            "label": "PANet",
+            "kind": "neck",
+            "detail": "先自顶向下传播语义，再自底向上传播定位。"
+          },
+          {
+            "id": "head",
+            "label": "3 个锚框头",
+            "kind": "head",
+            "detail": "每个层级为三个锚框预测 (cx, cy, w, h)、目标置信度与 80 个类别分数。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "推理时做逐类别非极大值抑制。"
+          }
+        ]
+      },
+      "changes": [
+        "以地道的 PyTorch 风格重新打包 Darknet 血统，并配上 YAML 模型注册表。",
+        "在五个检查点规模上引入可缩放的宽度/深度乘子。",
+        "SPPF 让空间金字塔池化的开销低到可以用于边缘设备。",
+        "在应用检测领域为增强、EMA 与余弦调度确立了现代基线。"
+      ],
+      "strengths": ["成熟的工具与导出能力", "优秀的小模型基线", "庞大的社区基础"],
+      "limits": ["锚框调参对数据集敏感", "较旧的检测头在标签分配上落后于现代方法", "训练代码已迁移到 Ultralytics YOLO"],
+      "legacy": "YOLOv5 是大多数生产团队真正上线的版本。它的工程约定 —— YAML 模型、letterbox、导出脚本 —— 塑造了此后的一切。",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv5n",
+          "paramsM": 1.9,
+          "gflops": 4.5,
+          "map5095": 28.0
+        },
+        {
+          "size": "s",
+          "label": "YOLOv5s",
+          "paramsM": 7.2,
+          "gflops": 16.5,
+          "map5095": 37.4
+        },
+        {
+          "size": "m",
+          "label": "YOLOv5m",
+          "paramsM": 21.2,
+          "gflops": 49.0,
+          "map5095": 45.4
+        },
+        {
+          "size": "l",
+          "label": "YOLOv5l",
+          "paramsM": 46.5,
+          "gflops": 109.1,
+          "map5095": 49.0
+        },
+        {
+          "size": "x",
+          "label": "YOLOv5x",
+          "paramsM": 86.7,
+          "gflops": 205.7,
+          "map5095": 50.7
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv5 文档",
+          "url": "https://docs.ultralytics.com/models/yolov5/"
+        },
+        {
+          "label": "YOLOv5 仓库",
+          "url": "https://github.com/ultralytics/yolov5"
+        }
+      ],
+      "metricsNote": "640 px 下的 COCO val2017，来自最初基于锚框的 YOLOv5 版本，单模型、单尺度。本站可运行的浏览器检查点是 YOLOv5u 这类无锚框变体。"
+    },
+    {
+      "id": "v6",
+      "name": "YOLOv6",
+      "year": 2022,
+      "month": "June",
+      "authors": "Chuyi Li, Lulu Li, Hongliang Jiang, Kaiheng Weng et al.",
+      "org": "Meituan",
+      "status": "legacy",
+      "tagline": "工业部署优先：重参数化且对量化友好。",
+      "summary": "YOLOv6 围绕部署成本而非榜单风向设计：RepVGG 风格骨干在推理时折叠成普通 3 x 3 卷积，双向拼接颈部、高效解耦头，以及无锚框的 anchor point（锚点）分配。它量化后的小模型是发布窗口内速度最快且可信的 COCO 检测器。",
+      "paper": {
+        "title": "YOLOv6: A Single-Stage Object Detection Framework for Industrial Applications",
+        "url": "https://arxiv.org/abs/2209.02976"
+      },
+      "code": "https://github.com/meituan/YOLOv6",
+      "license": "GPL-3.0",
+      "highlights": [
+        "EfficientRep 骨干由 RepVGG 风格模块构成，推理时折叠为单个 3 x 3 卷积。",
+        "Rep-PAN 颈部使用双向拼接（BiC）模块，使跨尺度融合更便宜。",
+        "高效解耦头：分类与回归各用一条 3 x 3 卷积加一个 1 x 1 输出。",
+        "无锚框的 anchor point 范式，采用 TAL 分配；SimOTA 只出现在首个版本中。",
+        "自蒸馏提升了中、大模型，而不增加推理开销。",
+        "量化的 YOLOv6-S 在 T4 上以 batch 32、TensorRT 8 达到 869 FPS —— 这是部署结果，而非研究结果。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，无锚框",
+        "backbone": "EfficientRep：带 ReLU 的 RepVGG 风格 RepBlock（v3.0 报告中 M 与 L 使用 CSPStackRep）",
+        "neck": "Rep-PAN，采用双向拼接（BiC）融合",
+        "head": "高效解耦头：每条分支一个 3 x 3 卷积加一个 1 x 1 输出，没有共享主干",
+        "activation": "重参数化骨干中使用 ReLU，颈部与头部使用 SiLU",
+        "normalization": "BatchNorm，重参数化后折叠进卷积",
+        "anchors": "无 —— 在三个步长上使用 anchor point（anchor-aided 训练帮助完成从锚框的过渡）",
+        "anchorMode": "anchor-free",
+        "assignment": "TAL，并在最初若干 epoch 用 ATSS 预热",
+        "losses": ["VariFocal 分类损失", "N 使用 SIoU 回归，M 与 L 使用 GIoU", "仅 M 与 L 使用 DFL 回归"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB，配马赛克增强；网络中任何位置都不预测锚框。"
+          },
+          {
+            "id": "stem",
+            "label": "RepBlock stem",
+            "kind": "stem",
+            "detail": "先是一个步长 3 x 3 卷积，再接 RepBlock；stem 本身也可重参数化。"
+          },
+          {
+            "id": "repblock",
+            "label": "RepBlock（训练 / 部署）",
+            "kind": "backbone",
+            "detail": "3 x 3 与 1 x 1 分支一起训练，随后折叠为一个 3 x 3 卷积，因此推理时看到的是普通 VGG 风格的堆叠。"
+          },
+          {
+            "id": "bic",
+            "label": "BiC 融合",
+            "kind": "neck",
+            "detail": "双向拼接模块连接自顶向下与自底向上的特征：先把两路输入拼接，做一次卷积，再拆分回两条路径，使每个方向都获得另一方向的信息。"
+          },
+          {
+            "id": "reppan",
+            "label": "Rep-PAN + BiC",
+            "kind": "neck",
+            "detail": "自顶向下与自底向上路径通过双向拼接融合，使两个方向都保持低开销。"
+          },
+          {
+            "id": "head",
+            "label": "高效解耦头",
+            "kind": "head",
+            "detail": "分类与框回归各为一条 3 x 3 卷积加一个 1 x 1 输出的分支，每个步长对应一个 anchor point 网格。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "逐类别抑制；量化流水线包含量化版 NMS，以对应所报告的延迟。"
+          }
+        ]
+      },
+      "changes": [
+        "RepVGG 重参数化取代了 ELAN/CSP 堆叠。",
+        "基于锚框的头改为无锚框的 anchor point 头。",
+        "SimOTA 分配改为 TAL，并用 ATSS 预热。",
+        "VariFocal 与 SIoU/GIoU 取代 BCE 与 CIoU。",
+        "为中、大两个规模加入自蒸馏。"
+      ],
+      "strengths": ["在 T4 配 TensorRT 时延迟极低", "设计上就考虑量化", "为工业团队提供清晰的导出与部署路径"],
+      "limits": [
+        "RepVGG 模块假设硬件偏好稠密的 3 x 3 卷积",
+        "仅在中、大规模上使用 DFL，使检测头在各规模之间不一致",
+        "社区规模小于 Ultralytics 系列"
+      ],
+      "legacy": "YOLOv6 把重参数化与部署延迟写进了 YOLO 的议题；BiC 与 anchor-aided 训练在后来的边缘导向设计中再次出现。",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv6-N",
+          "paramsM": 4.3,
+          "gflops": 11.1,
+          "map5095": 35.9
+        },
+        {
+          "size": "s",
+          "label": "YOLOv6-S",
+          "paramsM": 17.2,
+          "gflops": 44.2,
+          "map5095": 43.5
+        },
+        {
+          "size": "m",
+          "label": "YOLOv6-M",
+          "paramsM": 34.3,
+          "gflops": 82.2,
+          "map5095": 49.5,
+          "note": "使用自蒸馏。"
+        },
+        {
+          "size": "l",
+          "label": "YOLOv6-L",
+          "paramsM": 58.5,
+          "gflops": 144.0,
+          "map5095": 52.5,
+          "note": "使用自蒸馏。"
+        },
+        {
+          "size": "l-relu",
+          "label": "YOLOv6-L-ReLU",
+          "paramsM": 58.5,
+          "gflops": 144.0,
+          "map5095": 51.7,
+          "note": "用 ReLU 替代 SiLU；在 TensorRT FP16 下更快。"
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv6 仓库",
+          "url": "https://github.com/meituan/YOLOv6"
+        },
+        {
+          "label": "YOLOv6 文档",
+          "url": "https://docs.ultralytics.com/models/yolov6/"
+        }
+      ],
+      "metricsNote": "640 px 下的 COCO val2017，取自 YOLOv6 v0.2.0 发布说明中的表格（2022 年 9 月），而非 v3.0 报告：训练 300 个 epoch、无外部数据、除特别注明外不使用蒸馏，延迟为 Tesla T4 上的 TensorRT FP16。v3.0 报告（2023 年 1 月）以 N、S、M、L 分别为 37.0、44.3、49.1、51.8 AP 取代了这些数字，后续论文引用的是后者。"
+    },
+    {
+      "id": "v7",
+      "name": "YOLOv7",
+      "year": 2022,
+      "month": "July",
+      "authors": "Chien-Yao Wang, Alexey Bochkovskiy, Hong-Yuan Mark Liao",
+      "org": "Academia Sinica, Institute of Information Science",
+      "status": "legacy",
+      "tagline": "可训练的 bag of freebies：推理时零额外开销。",
+      "summary": "YOLOv7 专注于训练期的结构：E-ELAN 模块在增加深度的同时不破坏梯度路径，精细的 lead head 用自己的预测为自身与一个更粗的辅助头生成标签分配（辅助头在推理时被丢弃），并在训练前就规划好重参数化，使隐式知识折叠进普通卷积。发布时它是 30 FPS 以上最准确的实时检测器。",
+      "paper": {
+        "title": "YOLOv7: Trainable bag-of-freebies sets new state-of-the-art for real-time object detectors",
+        "url": "https://arxiv.org/abs/2207.02696"
+      },
+      "code": "https://github.com/WongKinYiu/yolov7",
+      "license": "GPL-3.0",
+      "highlights": [
+        "E-ELAN 在 ELAN 基础上引入 expand、shuffle 与 merge cardinality，同时保持梯度路径完整。",
+        "精细的 lead head 为自身与一个更粗的辅助头生成标签分配；辅助头在推理时被丢弃。",
+        "预先规划的重参数化与隐式知识在导出时折叠进普通卷积。",
+        "从零训练：所报告的模型均未使用 ImageNet 预训练。",
+        "36.9 M 参数达到 51.2 AP；YOLOv7-X 达到 52.9 AP，E6E 在 1280 px 下达到 56.8 AP。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB（W6/D6/E6/E6E 为 1280），基于锚框",
+        "backbone": "E-ELAN 加上 CBS 与 MPConv 阶段，从零训练",
+        "neck": "PAN 式聚合，由 E-ELAN 模块与 MPConv 下采样构成",
+        "head": "YOLOR 风格的锚框头，另加一个训练用辅助头，位于步长 8、16、32",
+        "activation": "SiLU（YOLOv7-tiny 使用 Leaky ReLU）",
+        "normalization": "BatchNorm，重参数化后折叠进前一个卷积",
+        "anchors": "基于锚框，每层 3 个；另有无锚框的 YOLOv7 AF 变体",
+        "anchorMode": "anchor-based",
+        "assignment": "基于任务对齐学习的由粗到细 lead-head 引导分配",
+        "losses": ["分配分数与目标置信度上的二元交叉熵", "分类上的二元交叉熵", "CIoU 框回归"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB；W6 系列使用 1280 px 做高分辨率推理。"
+          },
+          {
+            "id": "eelan",
+            "label": "E-ELAN 模块",
+            "kind": "backbone",
+            "detail": "由 CBS 单元（卷积、BatchNorm、SiLU）构建。分支组先被扩张、打乱，再合并；每个阶段保留一条额外分支，使最短梯度路径不会被深度稀释。"
+          },
+          {
+            "id": "mpconv",
+            "label": "MPConv 下采样",
+            "kind": "backbone",
+            "detail": "最大池化分支与步长卷积分支拼接，分辨率减半，但两种信号都不丢弃。"
+          },
+          {
+            "id": "pan",
+            "label": "PAN 聚合",
+            "kind": "neck",
+            "detail": "自顶向下与自底向上的通路均由 E-ELAN 模块构建，因此颈部能随骨干一起缩放。"
+          },
+          {
+            "id": "aux",
+            "label": "辅助头（仅训练）",
+            "kind": "aux",
+            "detail": "精细 lead head 的预测同时为自身与这个更粗的辅助头生成分配；辅助头在导出前被删除。"
+          },
+          {
+            "id": "head",
+            "label": "3 个锚框头",
+            "kind": "head",
+            "detail": "基于锚框的预测，并带有隐式知识向量，这些向量会折叠进相邻的卷积权重。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "对精细头的输出做逐类别抑制。"
+          }
+        ]
+      },
+      "changes": [
+        "E-ELAN 取代了普通 ELAN 模块。",
+        "仅在训练期加入带 lead 引导分配的辅助头。",
+        "隐式知识与重参数化在训练前就已规划，而不是训练后才考虑。",
+        "参考模型从零训练，不使用 ImageNet 权重。"
+      ],
+      "strengths": [
+        "发布时每单位延迟的精度最佳",
+        "tiny 变体可在边缘 GPU 上以 416 px 运行",
+        "通过 W6/D6/E6E 系列可平滑扩展到 1280 px"
+      ],
+      "limits": ["参考模型基于锚框", "缩放配置分散在众多配置文件中", "研究级代码库，产品化程度不如 Ultralytics"],
+      "legacy": "YOLOv7 只在训练期使用的辅助监督成为 YOLOv9 可编程梯度信息的直接前身，其重参数化的严谨做法至今仍是标准实践。",
+      "variants": [
+        {
+          "size": "tiny",
+          "label": "YOLOv7-tiny",
+          "paramsM": 6.2,
+          "gflops": 5.8,
+          "map5095": 35.2,
+          "note": "416 px，面向边缘 GPU。"
+        },
+        {
+          "size": "base",
+          "label": "YOLOv7",
+          "paramsM": 36.9,
+          "gflops": 104.7,
+          "map5095": 51.2
+        },
+        {
+          "size": "x",
+          "label": "YOLOv7-X",
+          "paramsM": 71.3,
+          "gflops": 189.9,
+          "map5095": 52.9
+        },
+        {
+          "size": "e6",
+          "label": "YOLOv7-E6",
+          "paramsM": 97.2,
+          "gflops": 515.2,
+          "map5095": 55.9,
+          "note": "1280 px 输入。"
+        },
+        {
+          "size": "e6e",
+          "label": "YOLOv7-E6E",
+          "paramsM": 151.7,
+          "gflops": 843.2,
+          "map5095": 56.8,
+          "note": "1280 px 输入，全程使用 E-ELAN。"
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv7 仓库",
+          "url": "https://github.com/WongKinYiu/yolov7"
+        },
+        {
+          "label": "YOLOv7 文档",
+          "url": "https://docs.ultralytics.com/models/yolov7/"
+        }
+      ],
+      "metricsNote": "COCO val2017，取自论文表 1，单模型单尺度：YOLOv7-tiny 为 416 px，E6/E6E 为 1280 px，其余为 640 px。这些数字不含任何测试时增强。"
+    },
+    {
+      "id": "v8",
+      "name": "YOLOv8",
+      "year": 2023,
+      "month": "January",
+      "authors": "Glenn Jocher, Ayush Chaurasia, Jing Qiu",
+      "org": "Ultralytics",
+      "status": "supported",
+      "tagline": "无锚框、任务通用，一切都用同一个 API。",
+      "summary": "YOLOv8 去掉了锚框，改用带 Task-Aligned Assignment 的解耦无锚框检测头，并把产品从检测扩展到分割、姿态与分类。正是这个版本让“YOLO”成为一个通用视觉 API，而不再只是一套检测配方。",
+      "code": "https://github.com/ultralytics/ultralytics",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "无锚框解耦头：分类与框回归不再共享同一条分支。",
+        "Task-Aligned Assigner 取代基于 IoU 的锚框匹配。",
+        "C2f 模块在梯度流与参数量之间取得平衡。",
+        "框回归使用 Distribution Focal Loss。",
+        "检测、分割、分类、姿态与跟踪共用同一套 CLI/模型 API。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，无锚框",
+        "backbone": "CSPDarknet，使用 C2f 模块与 3 x 3 stem",
+        "neck": "SPPF + PANet，使用 C2f 做特征融合",
+        "head": "步长 8、16、32 上的解耦无锚框头；类别分数即置信度，没有单独的目标置信度分支",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "无 —— 框以到各特征图点的距离形式预测",
+        "anchorMode": "anchor-free",
+        "assignment": "Task-Aligned Assigner，结合分类置信度与 IoU",
+        "losses": ["BCE 分类（该分数同时就是置信度）", "CIoU 框回归", "每条框边 16 个分箱的 Distribution Focal Loss"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB 图像。"
+          },
+          {
+            "id": "stem",
+            "label": "3x3 stem",
+            "kind": "stem",
+            "detail": "两个步长卷积取代了 Focus 层。"
+          },
+          {
+            "id": "c2f",
+            "label": "C2f x N",
+            "kind": "backbone",
+            "detail": "带两次卷积与一次拆分的跨阶段部分结构；梯度流比 C3 更丰富。"
+          },
+          {
+            "id": "sppf",
+            "label": "SPPF",
+            "kind": "neck",
+            "detail": "在最深特征图上做最大池化金字塔。"
+          },
+          {
+            "id": "pan",
+            "label": "PANet",
+            "kind": "neck",
+            "detail": "在 P3/P4/P5 上做自顶向下 + 自底向上融合。"
+          },
+          {
+            "id": "head",
+            "label": "解耦头",
+            "kind": "head",
+            "detail": "分类与框分支彼此独立，没有目标置信度，每条边使用 16 个分箱的 DFL。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "逐类别 NMS；端到端变体可以把它并入计算图。"
+          }
+        ]
+      },
+      "changes": [
+        "去掉锚框；检测头直接预测到各特征点的距离。",
+        "分类与回归分支解耦。",
+        "TAL 分配与 DFL 回归取代锚框匹配和仅用 CIoU 的损失。",
+        "C2f 取代 C3，带来更好的精度/参数折中。",
+        "跨任务统一的训练 API。"
+      ],
+      "strengths": ["每 FLOP 的精度出色", "任务覆盖超出检测", "整洁的 Python API 与导出能力"],
+      "limits": ["推理时仍需要 NMS", "TAL 增加了分配环节的复杂度", "AGPL 许可对部分产品构成限制"],
+      "legacy": "YOLOv8 是新的应用检测项目事实上的基线，也是此后大多数 Ultralytics 版本演化的起点。",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv8n",
+          "paramsM": 3.2,
+          "gflops": 8.7,
+          "map5095": 37.3
+        },
+        {
+          "size": "s",
+          "label": "YOLOv8s",
+          "paramsM": 11.2,
+          "gflops": 28.6,
+          "map5095": 44.9
+        },
+        {
+          "size": "m",
+          "label": "YOLOv8m",
+          "paramsM": 25.9,
+          "gflops": 78.9,
+          "map5095": 50.2
+        },
+        {
+          "size": "l",
+          "label": "YOLOv8l",
+          "paramsM": 43.7,
+          "gflops": 165.1,
+          "map5095": 52.9
+        },
+        {
+          "size": "x",
+          "label": "YOLOv8x",
+          "paramsM": 68.2,
+          "gflops": 257.8,
+          "map5095": 53.9
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv8 文档",
+          "url": "https://docs.ultralytics.com/models/yolov8/"
+        },
+        {
+          "label": "Ultralytics 仓库",
+          "url": "https://github.com/ultralytics/ultralytics"
+        }
+      ],
+      "metricsNote": "640 px 下的 COCO val2017，由 Ultralytics 为检测检查点发布。"
+    },
+    {
+      "id": "v9",
+      "name": "YOLOv9",
+      "year": 2024,
+      "month": "February",
+      "authors": "Chien-Yao Wang, I-Hau Yeh, Hong-Yuan Mark Liao",
+      "org": "Academia Sinica, National Taipei University of Technology",
+      "status": "legacy",
+      "tagline": "学习你真正想学的东西：关键在梯度路径，而不只是模块。",
+      "summary": "YOLOv9 认为深层网络会丢失损失函数所需要的信息。它的答案是可编程梯度信息：一条辅助可逆分支加上多级辅助损失，并与 GELAN 这一不依赖特定模块的聚合网络配合。其结果从零训练即可超越依赖 ImageNet 预训练的模型。",
+      "paper": {
+        "title": "YOLOv9: Learning What You Want to Learn Using Programmable Gradient Information",
+        "url": "https://arxiv.org/abs/2402.13616"
+      },
+      "code": "https://github.com/WongKinYiu/yolov9",
+      "license": "GPL-3.0",
+      "highlights": [
+        "可编程梯度信息：辅助可逆分支把未经失真的输入信息送达损失函数。",
+        "多级辅助损失监督辅助分支，并在推理时移除。",
+        "GELAN 把 ELAN 与 CSPNet 泛化为一种与模块无关的聚合设计。",
+        "带 DFL 的无锚框头，继承 YOLOv7 AF 的 lead-head 引导分配。",
+        "参数效率优于 YOLOv8：YOLOv9-C 以 25.3 M 参数达到 53.0 AP。",
+        "所有报告的模型均从零训练，不使用 ImageNet 分类器权重。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，无锚框",
+        "backbone": "GELAN：RepNCSPELAN4 模块，配 ADown 下采样与简化的 stem",
+        "neck": "由 GELAN 模块构建的 PAN，加上 SPPELAN 空间金字塔",
+        "head": "步长 8、16、32 上的无锚框头，带 DFL 回归分支",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "无",
+        "anchorMode": "anchor-free",
+        "assignment": "lead-head 引导的任务对齐分配；辅助分支使用同一个分配器进行监督",
+        "losses": ["BCE 分类", "CIoU 框回归", "框回归上的 DFL"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB，配马赛克与 mixup；不加载任何预训练权重。"
+          },
+          {
+            "id": "gelan",
+            "label": "RepNCSPELAN4（GELAN）",
+            "kind": "backbone",
+            "detail": "堆叠以两个步长卷积开始，随后直接进入 GELAN 阶段。CSP 拆分把特征送入一组按 ELAN 聚合模式组织的 RepConv 模块；任何计算模块都可以替换进这个模板。"
+          },
+          {
+            "id": "adown",
+            "label": "ADown",
+            "kind": "backbone",
+            "detail": "平均池化分支与最大池化分支拼接后由卷积合并，比单个步长卷积保留更多信息。"
+          },
+          {
+            "id": "sppelan",
+            "label": "SPPELAN",
+            "kind": "neck",
+            "detail": "用 GELAN 模块表达的空间金字塔池化，使感受野得以扩大而无需另设一族模块。"
+          },
+          {
+            "id": "pgi",
+            "label": "PGI 辅助分支",
+            "kind": "aux",
+            "detail": "可逆路径加上辅助检测头，在训练期间提供可靠的梯度；推理时只保留主分支。"
+          },
+          {
+            "id": "head",
+            "label": "无锚框头",
+            "kind": "head",
+            "detail": "基于距离的框预测并带 DFL 分箱，每个步长一个头。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "对解码后的框做逐类别抑制。"
+          }
+        ]
+      },
+      "changes": [
+        "ELAN 聚合变为 GELAN，含 CSP 模块与任意计算单元。",
+        "新增 PGI：带多级辅助损失的辅助可逆分支。",
+        "用 ADown 简化下采样。",
+        "相对 YOLOv7 AF，无锚框预测头被简化。",
+        "模型从零训练，而不是从 ImageNet 权重起步。"
+      ],
+      "strengths": [
+        "在每个规模上都有出色的参数效率",
+        "从零训练的结果胜过许多预训练基线",
+        "GELAN 与具体架构无关，且易于重参数化"
+      ],
+      "limits": [
+        "辅助分支额外消耗训练显存与时间",
+        "没有可与 Ultralytics 工具链相比的部署工具",
+        "除附录外，缩放系数的文档说明较少"
+      ],
+      "legacy": "PGI 表明训练期的梯度设计可以替代预训练，而 GELAN 模块持续出现在后来的社区架构中。",
+      "variants": [
+        {
+          "size": "s",
+          "label": "YOLOv9-S",
+          "paramsM": 7.1,
+          "gflops": 26.4,
+          "map5095": 46.8
+        },
+        {
+          "size": "m",
+          "label": "YOLOv9-M",
+          "paramsM": 20.0,
+          "gflops": 76.3,
+          "map5095": 51.4
+        },
+        {
+          "size": "c",
+          "label": "YOLOv9-C",
+          "paramsM": 25.3,
+          "gflops": 102.1,
+          "map5095": 53.0
+        },
+        {
+          "size": "e",
+          "label": "YOLOv9-E",
+          "paramsM": 57.3,
+          "gflops": 189.0,
+          "map5095": 55.6
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv9 仓库",
+          "url": "https://github.com/WongKinYiu/yolov9"
+        },
+        {
+          "label": "YOLOv9 文档",
+          "url": "https://docs.ultralytics.com/models/yolov9/"
+        }
+      ],
+      "metricsNote": "640 px 下的 COCO val2017，取自 YOLOv9 仓库的 README，而非论文表 1：训练 500 个 epoch，从零训练且不使用外部数据。论文附录表 3 给出的数字略有不同（S 7.2 M / 26.7 G，M 20.1 / 76.8，C 25.5 / 102.8，E 58.1 / 192.5）。仓库另外提供论文未报告的 T 规模，因此此处省略。"
+    },
+    {
+      "id": "v10",
+      "name": "YOLOv10",
+      "year": 2024,
+      "month": "May",
+      "authors": "Ao Wang, Hui Chen, Lihao Liu, Kai Chen, Zijia Lin, Jungong Han, Guiguang Ding",
+      "org": "Tsinghua University",
+      "status": "legacy",
+      "tagline": "用一致的双重分配实现无 NMS。",
+      "summary": "YOLOv10 针对早期 YOLO 版本一直承受的两项代价：后处理与检测头冗余。它把一对多头与一对一头一起训练，使推理不再需要 NMS；并用秩分析重新设计模块，把冗余阶段换成紧凑的倒置瓶颈，在收益明显处加入部分自注意力。",
+      "paper": {
+        "title": "YOLOv10: Real-Time End-to-End Object Detection",
+        "url": "https://arxiv.org/abs/2405.14458"
+      },
+      "code": "https://github.com/THU-MIG/yolov10",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "一致的双重分配：训练时使用稠密监督，推理时使用一对一匹配，从而无需 NMS。",
+        "一对一头输出固定 300 个预测，因此延迟是确定的。",
+        "秩引导的模块设计用紧凑倒置瓶颈（CIB）替换冗余阶段。",
+        "N 与 S 使用大核深度卷积，最深阶段使用部分自注意力（PSA）。",
+        "精度相当时比 RT-DETR-R18 快 1.8 倍；YOLOv10-B 在 52.5 AP 下延迟比 YOLOv9-C 低 46%。",
+        "从 N 到 X 共六个规模，全部报告端到端精度。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，无锚框，推理时无需 NMS",
+        "backbone": "CSPNet 风格的阶段，模块按内在秩分析选用 CIB",
+        "neck": "PAN，使用 CIB 融合并含一个 PSA 注意力阶段",
+        "head": "双解耦头：一对多用于训练，一对一用于推理",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "无",
+        "anchorMode": "anchor-free",
+        "assignment": "一致的双重分配：一对多头使用 TAL，一对一头使用 top-k 1 的 TAL",
+        "losses": ["BCE 分类", "CIoU 框回归", "框回归上的 DFL"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB；导出的计算图中既没有锚框，也没有 NMS 阶段。"
+          },
+          {
+            "id": "cib",
+            "label": "CIB 模块",
+            "kind": "backbone",
+            "detail": "第一个 CIB 阶段之前是一个由两次卷积构成的 stride-4 stem。紧凑倒置瓶颈：1 x 1 扩张、3 x 3 深度卷积、1 x 1 投影、再加残差 —— 同宽度下比 C2f 更便宜。"
+          },
+          {
+            "id": "rank",
+            "label": "秩引导的阶段设计",
+            "kind": "backbone",
+            "detail": "先测量每个阶段的内在秩；容量冗余的阶段优先被替换，因此 FLOPs 的削减落在最不敏感的位置。"
+          },
+          {
+            "id": "psa",
+            "label": "PSA 注意力",
+            "kind": "neck",
+            "detail": "部分自注意力：只有一部分通道经过多头自注意力与前馈模块，其余通道直接旁路。"
+          },
+          {
+            "id": "o2m",
+            "label": "一对多头",
+            "kind": "head",
+            "detail": "仅在训练时使用的稠密 YOLO 风格预测；它提供丰富的正样本监督。"
+          },
+          {
+            "id": "o2o",
+            "label": "一对一头",
+            "kind": "head",
+            "detail": "产生固定的 300 个预测，且每个目标只有一个正样本，这就是推理时实际使用的输出。"
+          },
+          {
+            "id": "e2e",
+            "label": "无 NMS",
+            "kind": "output",
+            "detail": "一对一头完全取代非极大值抑制，因此延迟不随框的数量变化。"
+          }
+        ]
+      },
+      "changes": [
+        "新增无需 NMS 的一对一头，与一对多头联合训练。",
+        "C2f 模块被通过秩分析选出的 CIB 模块取代。",
+        "为小规模加入大核深度卷积。",
+        "部署的计算图中移除了后处理。"
+      ],
+      "strengths": ["真正端到端的部署", "每个规模上的延迟都低且可预测", "每参数精度强，B 与 L 尤其突出"],
+      "limits": [
+        "端到端 AP 比一对多头加 NMS 的版本低零点几个点",
+        "没有分割、姿态或 OBB 检查点",
+        "独立发布，没有 Ultralytics 维护"
+      ],
+      "legacy": "YOLOv10 让无 NMS 检测在 YOLO 家族内部变得实用；YOLO26 后来以渐进损失调度的方式采用了同样的双头思路。",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv10-N",
+          "paramsM": 2.3,
+          "gflops": 6.7,
+          "map5095": 38.5,
+          "note": "使用一对多头加 NMS 时为 39.5。"
+        },
+        {
+          "size": "s",
+          "label": "YOLOv10-S",
+          "paramsM": 7.2,
+          "gflops": 21.6,
+          "map5095": 46.3,
+          "note": "使用一对多头加 NMS 时为 46.8。"
+        },
+        {
+          "size": "m",
+          "label": "YOLOv10-M",
+          "paramsM": 15.4,
+          "gflops": 59.1,
+          "map5095": 51.1,
+          "note": "使用一对多头加 NMS 时为 51.3。"
+        },
+        {
+          "size": "b",
+          "label": "YOLOv10-B",
+          "paramsM": 19.1,
+          "gflops": 92.0,
+          "map5095": 52.5,
+          "note": "使用一对多头加 NMS 时为 52.7。"
+        },
+        {
+          "size": "l",
+          "label": "YOLOv10-L",
+          "paramsM": 24.4,
+          "gflops": 120.3,
+          "map5095": 53.2,
+          "note": "使用一对多头加 NMS 时为 53.4。"
+        },
+        {
+          "size": "x",
+          "label": "YOLOv10-X",
+          "paramsM": 29.5,
+          "gflops": 160.4,
+          "map5095": 54.4
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv10 仓库",
+          "url": "https://github.com/THU-MIG/yolov10"
+        },
+        {
+          "label": "YOLOv10 文档",
+          "url": "https://docs.ultralytics.com/models/yolov10/"
+        }
+      ],
+      "metricsNote": "640 px 下的 COCO val2017，取自论文表 1。map 列是端到端（一对一头、无 NMS）的结果；备注给出同一模型使用一对多头加 NMS 时的验证值。延迟在 T4 上以 TensorRT FP16 测得。"
+    },
+    {
+      "id": "v11",
+      "name": "YOLO11",
+      "year": 2024,
+      "month": "September",
+      "authors": "Glenn Jocher, Jing Qiu et al.",
+      "org": "Ultralytics",
+      "status": "supported",
+      "tagline": "每参数更高精度，同样的无锚框 API。",
+      "summary": "YOLO11 是对 Ultralytics 技术栈的增量式重构，而不是新理论：C3k2 模块取代 C2f，C2PSA 在骨干末端加入位置敏感自注意力，分类分支改用深度可分离卷积。每个规模都以更少的参数获得比对应 YOLOv8 模型更高的精度。",
+      "code": "https://github.com/ultralytics/ultralytics",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "C3k2 模块取代 C2f：更便宜的 CSP 阶段，内部核尺寸可配置。",
+        "C2PSA 在空间金字塔之后加入位置敏感自注意力。",
+        "分类头分支中的深度可分离卷积减轻了检测头负担。",
+        "YOLO11m 以 20.1 M 参数达到 51.5 AP，参数比 YOLOv8m 少 22%。",
+        "任务覆盖与 YOLOv8 相同：检测、分割、分类、姿态、OBB，共用一套 API。",
+        "在相同或更低 FLOPs 下，每个规模的精度都有提升。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，无锚框",
+        "backbone": "CSPDarknet 风格阶段，含 C3k2 模块、SPPF 与 C2PSA",
+        "neck": "由 C3k2 模块构建的 PAN",
+        "head": "步长 8、16、32 上的解耦无锚框头，DFL 回归，深度可分离分类分支",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "无",
+        "anchorMode": "anchor-free",
+        "assignment": "Task-Aligned Assigner",
+        "losses": ["BCE 分类", "CIoU 框回归", "框回归上的 DFL"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB；与 YOLOv8 相同的预处理约定。"
+          },
+          {
+            "id": "c3k2",
+            "label": "C3k2 模块",
+            "kind": "backbone",
+            "detail": "一种 CSP 阶段，内部或使用普通瓶颈，或使用含两次 3 x 3 卷积的 C3k 单元；浅层阶段选择更便宜的那个。"
+          },
+          {
+            "id": "sppf",
+            "label": "SPPF",
+            "kind": "neck",
+            "detail": "三个串行的 5 x 5 最大池化即可获得大感受野，成本只是并行 SPP 核的一小部分。"
+          },
+          {
+            "id": "c2psa",
+            "label": "C2PSA",
+            "kind": "neck",
+            "detail": "对最深特征施加位置敏感注意力，使网络在进入颈部之前重新加权通道与位置。"
+          },
+          {
+            "id": "pan",
+            "label": "PAN（C3k2）",
+            "kind": "neck",
+            "detail": "先在 P3/P4/P5 上做自顶向下、再做自底向上融合，均由 C3k2 模块构建。"
+          },
+          {
+            "id": "head",
+            "label": "解耦头（DWConv）",
+            "kind": "head",
+            "detail": "框分支与分类分支彼此独立；分类分支使用深度可分离卷积，框分支保留稠密卷积加 DFL 分箱。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "逐类别抑制，在模型计算图之外完成。"
+          }
+        ]
+      },
+      "changes": [
+        "骨干与颈部中的 C2f 变为 C3k2。",
+        "在骨干之后追加 C2PSA 注意力。",
+        "分类分支改用深度可分离卷积。",
+        "阶段布局与缩放常数被重新调校，提升了每参数精度。"
+      ],
+      "strengths": ["支持最完善的 Ultralytics 系列", "小模型精度强", "任务覆盖广，导出工具成熟"],
+      "limits": ["仍然依赖 NMS", "相对 v8 的提升是增量的", "AGPL-3.0 许可限制部分产品"],
+      "legacy": "在 YOLO26 稳定之前，YOLO11 是新项目务实的默认选择；它的 C3k2 模块被 YOLO12 与 YOLO26 的配置沿用，而 C2PSA 只延续到 YOLO26。",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLO11n",
+          "paramsM": 2.6,
+          "gflops": 6.5,
+          "map5095": 39.5
+        },
+        {
+          "size": "s",
+          "label": "YOLO11s",
+          "paramsM": 9.4,
+          "gflops": 21.6,
+          "map5095": 47.0
+        },
+        {
+          "size": "m",
+          "label": "YOLO11m",
+          "paramsM": 20.1,
+          "gflops": 68.1,
+          "map5095": 51.5
+        },
+        {
+          "size": "l",
+          "label": "YOLO11l",
+          "paramsM": 25.3,
+          "gflops": 87.2,
+          "map5095": 53.4
+        },
+        {
+          "size": "x",
+          "label": "YOLO11x",
+          "paramsM": 56.9,
+          "gflops": 195.3,
+          "map5095": 54.7
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO11 文档",
+          "url": "https://docs.ultralytics.com/models/yolo11/"
+        },
+        {
+          "label": "Ultralytics 仓库",
+          "url": "https://github.com/ultralytics/ultralytics"
+        }
+      ],
+      "metricsNote": "检测检查点在 640 px 下的 COCO val2017，由 Ultralytics 发布（单模型、单尺度）。"
+    },
+    {
+      "id": "v12",
+      "name": "YOLOv12",
+      "year": 2025,
+      "month": "February",
+      "authors": "Yunjie Tian, Qixiang Ye, David Doermann",
+      "org": "University at Buffalo, University of Chinese Academy of Sciences",
+      "status": "legacy",
+      "tagline": "以注意力为核心，依然保持实时。",
+      "summary": "YOLOv12 是该家族中以注意力为核心的分支。区域注意力（area attention）把特征图切成四条条带并在各条带内部做注意力，把二次型的注意力开销降到约四分之一，但仍是二次型；R-ELAN 则修复注意力在深层引入的优化问题。它保留了 YOLO 的层次化布局，而不是变成纯 transformer。",
+      "paper": {
+        "title": "YOLOv12: Attention-Centric Real-Time Object Detectors",
+        "url": "https://arxiv.org/abs/2502.12524"
+      },
+      "code": "https://github.com/sunsmarterjie/yolov12",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "区域注意力把特征图均分为 l 个区域，在每个区域内部做注意力，从而避免复杂的窗口划分。",
+        "R-ELAN（残差 ELAN）为梯度提供干净的残差路径，从而稳定注意力训练。",
+        "MLP 比例从 4 降到 1.2（N/S/M 为 2），把算力重新平衡到注意力上。",
+        "以卷积 + BatchNorm 取代 Linear + LayerNorm，并去掉位置编码，改用 7 x 7 深度卷积的 position perceiver（位置感知器）。",
+        "YOLOv12-N 以 2.6 M 参数、6.5 GFLOPs 达到 40.6 AP。",
+        "骨干的前两个阶段直接继承 YOLO11，而不是重新设计。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，无锚框",
+        "backbone": "YOLO11 的前两个阶段，之后是 A2C2f 区域注意力模块，并在最深阶段使用单个 R-ELAN 模块",
+        "neck": "在区域注意力特征上做 PAN，并含残差层聚合",
+        "head": "步长 8、16、32 上的解耦无锚框头，带 DFL 回归",
+        "activation": "卷积中使用 SiLU，区域注意力内部使用 softmax",
+        "normalization": "处处使用 BatchNorm，包括注意力模块内部",
+        "anchors": "无",
+        "anchorMode": "anchor-free",
+        "assignment": "沿用 Ultralytics 训练流水线中的 Task-Aligned Assigner",
+        "losses": ["BCE 分类", "CIoU 框回归", "框回归上的 DFL"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB；有意保留此前各代 YOLO 的层次化金字塔结构。"
+          },
+          {
+            "id": "stem",
+            "label": "YOLO11 的第 1-2 阶段",
+            "kind": "stem",
+            "detail": "浅层卷积阶段原样继承；只有在特征图小到足以产生收益的位置才使用区域注意力。"
+          },
+          {
+            "id": "a2c2f",
+            "label": "A2C2f 模块",
+            "kind": "backbone",
+            "detail": "模块内部的 7 x 7 深度卷积 position perceiver 提供位置信息，取代显式位置编码。结构上采用 C2f 风格的拆分，处理分支包含区域注意力与一个 MLP，并在注意力路径外侧加残差连接。"
+          },
+          {
+            "id": "area",
+            "label": "区域注意力",
+            "kind": "backbone",
+            "detail": "特征图被切成 l = 4 条竖直或水平的条带；注意力只在每条条带内部运行，条带之间不交换任何信息。开销仍随 token 数呈二次增长，约为 1/2 n^2 h d 而非 2 n^2 h d。"
+          },
+          {
+            "id": "relan",
+            "label": "R-ELAN",
+            "kind": "neck",
+            "detail": "带层缩放的残差 ELAN，在最深阶段只使用一次，而非三个堆叠模块；正是这一点让注意力在 L/X 规模上可训练。"
+          },
+          {
+            "id": "head",
+            "label": "解耦头",
+            "kind": "head",
+            "detail": "YOLO11 风格的检测头加 DFL 分箱；注意力改变的是主干，不是预测布局。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "逐类别抑制，与其他 Ultralytics 血统的版本一致。"
+          }
+        ]
+      },
+      "changes": [
+        "纯卷积模块变为区域注意力模块。",
+        "引入 R-ELAN 使注意力优化变得稳定。",
+        "移除位置编码，改用深度卷积 position perceiver。",
+        "Linear + LayerNorm 变为卷积 + BatchNorm；MLP 比例降到 1.2（N/S/M 为 2）。"
+      ],
+      "strengths": [
+        "发布时在小、中规模上 AP 最高",
+        "注意力开销约为完整注意力的四分之一",
+        "保留熟悉的 Ultralytics 接口与任务"
+      ],
+      "limits": [
+        "注意力模块占用更多内存，在 CPU 上更慢",
+        "作者报告 L 与 X 规模在没有 R-ELAN 时无法收敛或持续不稳定",
+        "实际使用中小模型相对 YOLO11 的提升有限"
+      ],
+      "legacy": "YOLOv12 证明了注意力可以存在于实时 YOLO 之内，并确立了 YOLOv13 用超图推理回应的对比基准。",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv12-N",
+          "paramsM": 2.6,
+          "gflops": 6.5,
+          "map5095": 40.6
+        },
+        {
+          "size": "s",
+          "label": "YOLOv12-S",
+          "paramsM": 9.3,
+          "gflops": 21.4,
+          "map5095": 48.0
+        },
+        {
+          "size": "m",
+          "label": "YOLOv12-M",
+          "paramsM": 20.2,
+          "gflops": 67.5,
+          "map5095": 52.5
+        },
+        {
+          "size": "l",
+          "label": "YOLOv12-L",
+          "paramsM": 26.4,
+          "gflops": 88.9,
+          "map5095": 53.7
+        },
+        {
+          "size": "x",
+          "label": "YOLOv12-X",
+          "paramsM": 59.1,
+          "gflops": 199.0,
+          "map5095": 55.2
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv12 仓库",
+          "url": "https://github.com/sunsmarterjie/yolov12"
+        },
+        {
+          "label": "YOLOv12 文档",
+          "url": "https://docs.ultralytics.com/models/yolo12/"
+        }
+      ],
+      "metricsNote": "640 px 下的 COCO val2017，取自论文表 1。Ultralytics 发布的是同一批检测检查点，报告的精度一致。"
+    },
+    {
+      "id": "v13",
+      "name": "YOLOv13",
+      "year": 2025,
+      "month": "June",
+      "authors": "Mengqi Lei, Siqi Li, Guiguang Ding, Yue Gao et al.",
+      "org": "Tsinghua University (BNRist), Shenzhen University",
+      "status": "legacy",
+      "tagline": "贯穿整条流水线的超图关联建模。",
+      "summary": "YOLOv13 认为，卷积刻画的是局部信息，区域注意力刻画的是成对关系，而杂乱场景下的检测需要多对多结构。为此它引入 HyperACE —— 一个增强跨尺度特征的自适应超图模块，用 FullPAD 隧道把这些特征分发到骨干、颈部与头部，并用深度可分离模块为这些开销买单。",
+      "paper": {
+        "title": "YOLOv13: Real-Time Object Detection with Hypergraph-Enhanced Adaptive Visual Perception",
+        "url": "https://arxiv.org/abs/2506.17733"
+      },
+      "code": "https://github.com/iMoonLab/yolov13",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "HyperACE 以线性开销的自适应超图卷积建模高阶多对多关联。",
+        "超图分支旁边并行一条局部低阶分支，避免细节丢失。",
+        "FullPAD 通过三条隧道分发增强特征：骨干到颈部、颈部内部、颈部到头部。",
+        "由深度可分离卷积构建的 DS-C3k2 模块显著削减参数与 FLOPs。",
+        "在 2.5 M 参数下，YOLOv13-N 比 YOLO11-N 高 3.0 AP，比 YOLOv12-N 高 1.5 AP（依据 v13 作者重新测量的基线，YOLOv12-N 为 40.1）。",
+        "共四个规模：N、S、L、X（论文中没有 M）。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，无锚框",
+        "backbone": "由 DS-C3k2 模块构建的 CSP 风格阶段，大核卷积被深度可分离卷积取代",
+        "neck": "PAN 加上三条注入 HyperACE 增强特征的 FullPAD 隧道",
+        "head": "步长 8、16、32 上的无锚框头，带 DFL 回归",
+        "activation": "SiLU",
+        "normalization": "BatchNorm",
+        "anchors": "无",
+        "anchorMode": "anchor-free",
+        "assignment": "Task-Aligned Assigner，沿用 YOLO11/YOLOv12 的训练设置",
+        "losses": ["BCE 分类", "CIoU 框回归", "框回归上的 DFL"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB，配马赛克与 mixup；所有规模均在 640 px 下训练 600 个 epoch。"
+          },
+          {
+            "id": "dsc3k2",
+            "label": "DS-C3k2 模块",
+            "kind": "backbone",
+            "detail": "两个步长卷积先把图像降到 stride 4，再进入 DS-C3k2 阶段。采用 CSP 拆分，其中一条分支运行深度可分离的 DS-C3k 单元；用它替代大核普通卷积可减少最多 30% 的参数。"
+          },
+          {
+            "id": "hyperace",
+            "label": "HyperACE",
+            "kind": "backbone",
+            "detail": "自适应超边构建加超图卷积，建立跨位置的高阶关联，并与一条 DS-C3k 分支结合以保留低阶细节。"
+          },
+          {
+            "id": "c3ah",
+            "label": "C3AH 分支",
+            "kind": "backbone",
+            "detail": "HyperACE 的全局高阶分支：在超边上做线性复杂度的注意力，而非成对注意力。"
+          },
+          {
+            "id": "fullpad",
+            "label": "FullPAD 隧道",
+            "kind": "neck",
+            "detail": "三条独立路径把增强特征分别送入骨干-颈部衔接处、颈部内部以及颈部-头部衔接处。"
+          },
+          {
+            "id": "head",
+            "label": "多尺度头",
+            "kind": "head",
+            "detail": "带 DFL 分箱的无锚框距离回归，每个步长一个头。"
+          },
+          {
+            "id": "nms",
+            "label": "NMS",
+            "kind": "output",
+            "detail": "在计算图之外做逐类别抑制。"
+          }
+        ]
+      },
+      "changes": [
+        "区域注意力变为自适应超图关联建模（HyperACE）。",
+        "新增 FullPAD 隧道，使增强特征抵达每个阶段，而不只是颈部。",
+        "大核普通卷积被深度可分离的 DS-C3k2 模块取代。",
+        "取消 M 规模：本系列只有 N、S、L、X。"
+      ],
+      "strengths": [
+        "在 N 与 S 规模上每参数精度强",
+        "高阶推理在拥挤场景中有帮助，而额外开销很低",
+        "保留标准的 Ultralytics 任务与导出接口"
+      ],
+      "limits": [
+        "超图构建增加了实现复杂度",
+        "规模选项（无 M）少于相邻系列",
+        "社区维护的研究版本，不是 Ultralytics 产品"
+      ],
+      "legacy": "YOLOv13 是在 YOLO 内部超越成对注意力最清晰的一次尝试，其深度可分离模块策略在超图设计之外同样可复用。",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLOv13-N",
+          "paramsM": 2.5,
+          "gflops": 6.4,
+          "map5095": 41.6
+        },
+        {
+          "size": "s",
+          "label": "YOLOv13-S",
+          "paramsM": 9.0,
+          "gflops": 20.8,
+          "map5095": 48.0
+        },
+        {
+          "size": "l",
+          "label": "YOLOv13-L",
+          "paramsM": 27.6,
+          "gflops": 88.4,
+          "map5095": 53.4
+        },
+        {
+          "size": "x",
+          "label": "YOLOv13-X",
+          "paramsM": 64.0,
+          "gflops": 199.2,
+          "map5095": 54.8
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLOv13 仓库",
+          "url": "https://github.com/iMoonLab/yolov13"
+        }
+      ],
+      "metricsNote": "640 px 下的 COCO val2017，取自论文表 I，训练 600 个 epoch。参数与 FLOPs 是论文对所列变体给出的数值；延迟在 Tesla T4 上以 TensorRT FP16 测得。"
+    },
+    {
+      "id": "v26",
+      "name": "YOLO26",
+      "year": 2026,
+      "month": "January",
+      "authors": "Glenn Jocher, Jing Qiu, Mengyu Liu, Shuai Lyu, Fatih Cagatay Akyon, Muhammet Esat Kalfaoglu",
+      "org": "Ultralytics",
+      "status": "latest",
+      "tagline": "默认端到端：无 NMS，也无 DFL 分箱。",
+      "summary": "YOLO26 完成了 YOLOv10 开启的工作。双头用渐进损失训练，把监督逐步转移到一对一分支；DFL 被彻底删除，框改为直接回归；STAL 为小目标恢复正样本分配；MuSGD 取代普通 SGD。默认推理路径既不需要 NMS，也不需要分布解码。",
+      "paper": {
+        "title": "Ultralytics YOLO26: Unified Real-Time End-to-End Vision Models",
+        "url": "https://arxiv.org/abs/2606.03748"
+      },
+      "code": "https://github.com/ultralytics/ultralytics",
+      "license": "AGPL-3.0",
+      "highlights": [
+        "默认端到端推理：一对一头输出固定 300 个预测，无需 NMS。",
+        "完全移除 DFL，每条框边只是一个标量，而不是受量程限制的 16 分箱 logits。",
+        "渐进损失在训练过程中把损失权重从一对多头（0.8）转移到一对一头（0.9）。",
+        "STAL 为小于一个步长的目标保留正样本分配。",
+        "MuSGD —— 从大语言模型训练改造而来的 Muon + SGD 混合优化器 —— 取代普通 SGD。",
+        "在 T4 TensorRT 上以 1.7 至 11.8 ms 达到 40.9 至 57.5 mAP，nano 规模在 CPU ONNX 上最多快 43%。"
+      ],
+      "architecture": {
+        "input": "640 x 640 RGB，无锚框，默认启用 end2end",
+        "backbone": "C3k2 CSP 阶段配 SPPF 与 C2PSA，布局与 YOLO11 相同",
+        "neck": "由 C3k2 模块构建的 PAN",
+        "head": "双解耦头：一对多（top-k 10，配 NMS）用于训练，一对一（先 top-k 7 再 top-k 1）用于推理；reg_max 为 1，因此没有 DFL",
+        "activation": "SiLU",
+        "normalization": "BatchNorm，导出时折叠进卷积",
+        "anchors": "无",
+        "anchorMode": "anchor-free",
+        "assignment": "两条分支上都使用 TAL，STAL 参考尺寸为 16；一对一分支为每个真值只保留一个存活预测",
+        "losses": ["BCE 分类", "CIoU 加 L1 框回归（无 DFL）", "一对多损失与一对一损失的渐进加权求和"],
+        "strides": [8, 16, 32],
+        "blocks": [
+          {
+            "id": "input",
+            "label": "640 x 640 输入",
+            "kind": "input",
+            "detail": "letterbox 处理后的 RGB；发布的检查点先在 Objects365v1 上预训练，再在 COCO 上微调。"
+          },
+          {
+            "id": "c3k2",
+            "label": "C3k2 阶段",
+            "kind": "backbone",
+            "detail": "采用带 C3k 内部单元的 YOLO11 CSP 模块，因其便宜且稳定而保留；前面接两个步长卷积以到达 stride 4。"
+          },
+          {
+            "id": "sppf",
+            "label": "SPPF + C2PSA",
+            "kind": "backbone",
+            "detail": "串行最大池化扩大感受野，之后在最深特征图上做位置敏感注意力。"
+          },
+          {
+            "id": "pan",
+            "label": "PAN 颈部",
+            "kind": "neck",
+            "detail": "用 C3k2 模块在 P3/P4/P5 上做自顶向下与自底向上融合。"
+          },
+          {
+            "id": "o2m",
+            "label": "一对多头",
+            "kind": "head",
+            "detail": "带 top-k 10 TAL 分配的稠密预测；训练时使用，也用于需要配 NMS 追求最高精度的场合。"
+          },
+          {
+            "id": "o2o",
+            "label": "一对一头",
+            "kind": "head",
+            "detail": "先取 top-k 7 个候选，再为每个目标筛出单一正样本，最多返回 300 个框 —— 这是默认推理路径。"
+          },
+          {
+            "id": "e2e",
+            "label": "无 NMS、无 DFL",
+            "kind": "output",
+            "detail": "框由四个标量解码；导出的计算图既不需要抑制，也不需要分布 softmax。"
+          }
+        ]
+      },
+      "changes": [
+        "移除 DFL 改为直接框回归，减少检测头参数，并解除回归量程的限制。",
+        "一对一头成为默认推理路径，因此 NMS 变为可选。",
+        "等权重的双头损失被渐进损失调度取代。",
+        "STAL 取代普通 TAL，以改善小目标的正样本覆盖。",
+        "MuSGD 取代 SGD 作为优化器。"
+      ],
+      "strengths": [
+        "无 NMS 部署，输出尺寸确定",
+        "检测头更轻：去掉 DFL 在 nano 规模上减少约 12% 的参数与 20% 的 FLOPs",
+        "通过 STAL 获得更好的小目标监督",
+        "任务覆盖最广：检测、分割、语义、深度、分类、姿态、OBB"
+      ],
+      "limits": [
+        "端到端路径比 NMS 路径低 0.6 至 0.8 AP",
+        "ProgLoss、STAL 与 MuSGD 实现在 Ultralytics 训练器中，其他框架必须自行移植",
+        "发布的检查点依赖 Objects365v1 预训练"
+      ],
+      "legacy": "YOLO26 闭合了 YOLOv10 打开的回路：交付的计算图既不需要非极大值抑制，也不需要分布分箱，这是该家族迄今最简单的部署契约。",
+      "variants": [
+        {
+          "size": "n",
+          "label": "YOLO26n",
+          "paramsM": 2.4,
+          "gflops": 5.4,
+          "map5095": 40.9,
+          "note": "端到端（无 NMS）为 40.1。"
+        },
+        {
+          "size": "s",
+          "label": "YOLO26s",
+          "paramsM": 9.5,
+          "gflops": 20.7,
+          "map5095": 48.6,
+          "note": "端到端（无 NMS）为 47.8。"
+        },
+        {
+          "size": "m",
+          "label": "YOLO26m",
+          "paramsM": 20.4,
+          "gflops": 68.2,
+          "map5095": 53.1,
+          "note": "端到端（无 NMS）为 52.5。"
+        },
+        {
+          "size": "l",
+          "label": "YOLO26l",
+          "paramsM": 24.8,
+          "gflops": 86.4,
+          "map5095": 55.0,
+          "note": "端到端（无 NMS）为 54.4。"
+        },
+        {
+          "size": "x",
+          "label": "YOLO26x",
+          "paramsM": 55.7,
+          "gflops": 193.9,
+          "map5095": 57.5,
+          "note": "端到端（无 NMS）为 56.9。"
+        }
+      ],
+      "sources": [
+        {
+          "label": "YOLO26 文档",
+          "url": "https://docs.ultralytics.com/models/yolo26/"
+        },
+        {
+          "label": "Ultralytics 仓库",
+          "url": "https://github.com/ultralytics/ultralytics"
+        }
+      ],
+      "metricsNote": "640 px 下的 COCO val2017，取自 YOLO26 论文的表 7。检查点于 2026 年 1 月发布，arXiv 论文日期为 2026 年 6 月。map 列是一对多分支配 NMS 的标准验证结果；备注给出端到端（一对一、无 NMS）的结果。参数与 FLOPs 对应融合后的发布模型。"
+    }
+  ],
+  "eras": [
+    {
+      "id": "darknet",
+      "label": "Darknet 年代",
+      "span": "2015-2020",
+      "summary": "YOLO 最初是用 C 实现的一个单一回归网络，此后逐步引入了锚框、批归一化、多尺度预测与强得多的骨干网络。",
+      "familyIds": ["v1", "v2", "v3", "v4"]
+    },
+    {
+      "id": "platform",
+      "label": "平台年代",
+      "span": "2020-2023",
+      "summary": "YOLOv5 与 YOLOv8 把这一构想变成可操作的训练与部署平台；与此同时 YOLOv6 与 YOLOv7 推进重参数化、解耦头与仅在训练期使用的监督。",
+      "familyIds": ["v5", "v6", "v7", "v8"]
+    },
+    {
+      "id": "frontier",
+      "label": "前沿阶段",
+      "span": "2024-2026",
+      "summary": "梯度路径设计、无 NMS 检测头、注意力模块与超图关联汇聚到一起；YOLO26 彻底去掉 DFL，并把端到端推理设为默认。",
+      "familyIds": ["v9", "v10", "v11", "v12", "v13", "v26"]
+    }
+  ]
+}

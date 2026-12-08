@@ -1,0 +1,18 @@
+# Cloudflare Workers static assets read this file from the deployed directory.
+# It is copied from public/_headers into build/client by Vite.
+#
+# `_headers` allows one splat per pattern and INHERITS every matching rule, so
+# rules must not overlap: only the content-hashed `/assets/*` tree is
+# immutable. The manifests are exact paths with their own short-lived rule.
+# The LiteRT graphs and engine weight parts keep stable names across releases,
+# so they intentionally fall through to the host's default revalidation rather
+# than a long cache.
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/litert/manifest.json
+  Cache-Control: public, max-age=0, must-revalidate
+
+/engine/manifest.json
+  Cache-Control: public, max-age=0, must-revalidate

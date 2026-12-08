@@ -1,0 +1,372 @@
+name: Model assets
+
+# Keeps the release assets in sync without a manual trigger: every push that can
+# change the inventory checks whether the tag already carries every expected
+# file and only builds when something is missing.
+#
+# The LiteRT graphs have to be built here because `.tflite` conversion needs
+# Python + PyTorch, which a static host's build image does not have. The engine
+# graphs, by contrast, are produced by `pnpm build` from the same `.pt` files
+# (see docs/model-assets.md), and a browser compiles a `.pt` into LiteRT on
+# demand.
+#
+# `scripts/export-tflite.py` writes every graph unsplit (`--max-bytes 0`);
+# `pnpm prepare:litert` then applies the deploy limit, splitting a graph larger
+# than 20 MiB into `*.tflite.part-NN` and writing `public/litert/manifest.json`
+# from the files it finds. Only that split tree is published, so every published
+# name is the name `assets.lock.json` pins.
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - assets.lock.json
+      - assets/models.json
+      - scripts/export-tflite.py
+      - scripts/prepare-litert.mjs
+      - scripts/sync-assets.mjs
+      - requirements-export.txt
+      - .github/workflows/assets.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: model-assets
+  cancel-in-progress: false
+
+env:
+  ASSET_TAG: assets-v1
+  PT_TAG: v8.4.0
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Where the unsplit export lands; `prepare:litert` reads it and never the
+      # published release, so a rebuild cannot verify itself against its own output.
+      LITERT_EXPORT_DIR: ${{ runner.temp }}/litert-export
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.13.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Check whether the release already carries every LiteRT asset
+        id: need
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' > /tmp/expected
+          import json, pathlib
+          lock = json.loads(pathlib.Path('assets.lock.json').read_text())
+          for entry in lock['files']:
+              # Only the published LiteRT artifacts live in the release; the .pt
+              # checkpoints come from ultralytics/assets.
+              if entry['path'].startswith('public/litert/'):
+                  print(pathlib.Path(entry['path']).name)
+          # The inventory `prepare:litert` derives from those files, so a
+          # consumer can inspect the release without running the script. The
+          # lock travels with the graphs so a name-only comparison can be
+          # backed by the digests this commit actually pins.
+          print('manifest.json')
+          print('assets.lock.json')
+          PY
+          sort -o /tmp/expected /tmp/expected
+          if gh release view "$ASSET_TAG" --json assets --jq '.assets[].name' > /tmp/have 2>/dev/null; then
+            sort -o /tmp/have /tmp/have
+            if comm -13 /tmp/have /tmp/expected | grep -q .; then
+              echo "needed=true" >> "$GITHUB_OUTPUT"
+              echo 'Missing assets:'
+              comm -13 /tmp/have /tmp/expected
+            else
+              # Names alone cannot detect new bytes under an old name: a
+              # converter bump can re-export `yolo11n.tflite` with a new digest.
+              # The lock pins every digest and is published next to the graphs.
+              rm -rf /tmp/released-lock && mkdir -p /tmp/released-lock
+              if gh release download "$ASSET_TAG" --pattern assets.lock.json --dir /tmp/released-lock --clobber 2>/dev/null \
+                && cmp -s assets.lock.json /tmp/released-lock/assets.lock.json; then
+                echo "needed=false" >> "$GITHUB_OUTPUT"
+                echo "Release $ASSET_TAG already carries every asset for this lock."
+              else
+                echo "needed=true" >> "$GITHUB_OUTPUT"
+                echo 'The published assets.lock.json differs from this commit or is missing.'
+              fi
+            fi
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            echo "Release $ASSET_TAG does not exist yet."
+          fi
+
+      - name: Install the JavaScript toolchain
+        if: steps.need.outputs.needed == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Python
+        if: steps.need.outputs.needed == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          # Without an explicit dependency file, setup-python's pip cache tries
+          # to hash `**/requirements.txt` or `**/pyproject.toml`, finds neither,
+          # and fails the step before anything is exported.
+          cache-dependency-path: requirements-export.txt
+
+      - name: Restore the checkpoints
+        if: steps.need.outputs.needed == 'true'
+        uses: actions/cache@v4
+        with:
+          path: .assets-pt
+          key: pt-${{ env.PT_TAG }}-${{ hashFiles('assets/models.json') }}
+
+      # `requirements-export.txt` is the one source for the converter pins: the
+      # local export in docs/model-assets.md installs the same file, because
+      # this job's re-export must reproduce the lock byte-for-byte.
+      - name: Install the converter
+        if: steps.need.outputs.needed == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-export.txt
+
+      - name: Download the official checkpoints
+        if: steps.need.outputs.needed == 'true'
+        run: |
+          mkdir -p .assets-pt
+          python - <<'PY'
+          import json, os, pathlib, sys, time, urllib.request
+          tag = os.environ['PT_TAG']
+          models = json.loads(pathlib.Path('assets/models.json').read_text())['models']
+          out = pathlib.Path('.assets-pt')
+          base = f'https://github.com/ultralytics/assets/releases/download/{tag}'
+          for model in models:
+              target = out / f'{model}.pt'
+              for attempt in range(4):
+                  try:
+                      if not target.exists():
+                          urllib.request.urlretrieve(f'{base}/{model}.pt', target)
+                      break
+                  except Exception as error:  # noqa: BLE001 - retry the network, then fail
+                      if attempt == 3:
+                          sys.exit(f'{model}: download failed ({error})')
+                      time.sleep(5 * (attempt + 1))
+          print(f'[assets] {len(models)} checkpoints')
+          PY
+
+      # The cache and the upstream release are both untrusted inputs; the lock
+      # is the contract. Verify before any checkpoint reaches `torch.load`.
+      - name: Verify the checkpoints against the lock
+        if: steps.need.outputs.needed == 'true'
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, sys
+          lock = json.loads(pathlib.Path('assets.lock.json').read_text())
+          failures = 0
+          for entry in lock['files']:
+              if not entry['path'].startswith('.assets-pt/'):
+                  continue
+              target = pathlib.Path('.assets-pt') / pathlib.Path(entry['path']).name
+              if not target.exists():
+                  sys.exit(f'missing checkpoint {target}')
+              data = target.read_bytes()
+              if len(data) != entry['bytes'] or hashlib.sha256(data).hexdigest() != entry['sha256']:
+                  print(f'{target} does not match assets.lock.json', file=sys.stderr)
+                  failures += 1
+          if failures:
+              sys.exit(f'{failures} checkpoint(s) failed verification')
+          print('[assets] checkpoints match the lock')
+          PY
+
+      # Every graph is exported whole here: the deploy limit is applied by
+      # `prepare:litert`, which owns the split size and the manifest, so the two
+      # cannot disagree.
+      - name: Export LiteRT graphs
+        if: steps.need.outputs.needed == 'true'
+        run: python scripts/export-tflite.py --pt-dir .assets-pt --out "$LITERT_EXPORT_DIR" --max-bytes 0
+
+      - name: Split the graphs and write the inventory
+        if: steps.need.outputs.needed == 'true'
+        env:
+          LITERT_ASSET_DIR: ${{ env.LITERT_EXPORT_DIR }}
+        run: pnpm prepare:litert
+
+      - name: Assert the staged inventory is the locked one
+        id: inventory
+        if: steps.need.outputs.needed == 'true'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, sys
+          lock = json.loads(pathlib.Path('assets.lock.json').read_text())
+          expected = {
+              pathlib.Path(entry['path']).name
+              for entry in lock['files']
+              if entry['path'].startswith('public/litert/')
+          }
+          manifest = json.loads(pathlib.Path('public/litert/manifest.json').read_text())
+          staged = {part for model in manifest['models'] for part in model['parts']}
+          missing = sorted(expected - staged)
+          extra = sorted(staged - expected)
+          if missing or extra:
+              print(f'missing from the staged tree: {missing}', file=sys.stderr)
+              print(f'not pinned by the lock: {extra}', file=sys.stderr)
+              sys.exit(
+                  'assets.lock.json and `pnpm prepare:litert` disagree; '
+                  'regenerate the lock with `pnpm assets:lock` after changing the split size'
+              )
+          print(f'[assets] {len(staged)} staged part(s) match assets.lock.json')
+          PY
+
+      # Verify before `--clobber`: a mismatch must refuse to publish, not
+      # overwrite the graphs every consumer currently downloads and then fail.
+      # `continue-on-error` keeps the job alive long enough to upload the fresh
+      # export and a regenerated lock, so a first publish whose converter output
+      # differs from the committed lock is recoverable instead of a dead end.
+      - name: Verify the staged graphs against the lock before publishing
+        id: verify
+        if: steps.need.outputs.needed == 'true'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, sys
+          lock = json.loads(pathlib.Path('assets.lock.json').read_text())
+          failures = []
+          checked = 0
+          for entry in lock['files']:
+              if not entry['path'].startswith('public/litert/'):
+                  continue
+              file = pathlib.Path(entry['path'])
+              if not file.exists():
+                  failures.append(f'{file}: missing')
+                  continue
+              data = file.read_bytes()
+              if len(data) != entry['bytes'] or hashlib.sha256(data).hexdigest() != entry['sha256']:
+                  failures.append(f'{file}: staged bytes do not match assets.lock.json')
+              checked += 1
+          if failures:
+              print('\n'.join(failures), file=sys.stderr)
+              sys.exit(f'{len(failures)} staged graph file(s) do not match the lock; refusing to publish')
+          print(f'[assets] {checked} staged graph file(s) match assets.lock.json')
+          PY
+
+      - name: Regenerate the lock from the staged export
+        if: >-
+          steps.need.outputs.needed == 'true' &&
+          (steps.inventory.outcome == 'failure' || steps.verify.outcome == 'failure')
+        run: |
+          set -euo pipefail
+          # The checkpoints are in `.assets-pt`, where `assets:lock` reads them,
+          # so the regenerated lock has the exact shape the committed one needs.
+          node scripts/sync-assets.mjs lock
+          {
+            echo '## The LiteRT export does not match assets.lock.json'
+            echo
+            echo 'CI re-exported every graph but the bytes (or the split names) differ'
+            echo 'from the committed lock, so nothing was published. Download the'
+            echo '`litert-lock-recovery` artifact, then:'
+            echo
+            echo '```bash'
+            echo 'cp -R litert-lock-recovery/public/litert/. public/litert/'
+            echo 'cp litert-lock-recovery/assets.lock.json assets.lock.json'
+            echo 'pnpm assets:lock'
+            echo 'git add assets.lock.json'
+            echo 'git commit -m "chore(assets): repin the LiteRT export"'
+            echo 'git push'
+            echo '```'
+            echo
+            echo 'The next run re-exports the same pins and publishes them.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the exported files and the regenerated lock
+        if: >-
+          steps.need.outputs.needed == 'true' &&
+          (steps.inventory.outcome == 'failure' || steps.verify.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: litert-lock-recovery
+          path: |
+            public/litert/*.tflite
+            public/litert/*.tflite.part-*
+            public/litert/manifest.json
+            assets.lock.json
+          retention-days: 14
+
+      - name: Fail when the export does not match the lock
+        if: >-
+          steps.need.outputs.needed == 'true' &&
+          (steps.inventory.outcome == 'failure' || steps.verify.outcome == 'failure')
+        run: exit 1
+
+      # Only the owner's default branch may publish. A fork cannot reach the
+      # owner's release with its token, and a `workflow_dispatch` from another
+      # branch would otherwise overwrite `assets-v1` with bytes the default
+      # branch's lock does not pin.
+      - name: Publish or update the release
+        if: >-
+          steps.need.outputs.needed == 'true' &&
+          steps.inventory.outcome == 'success' &&
+          steps.verify.outcome == 'success' &&
+          github.ref_name == github.event.repository.default_branch &&
+          github.repository == 'ningh-o/yolo.ningh.org'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$ASSET_TAG" >/dev/null 2>&1; then
+            gh release create "$ASSET_TAG" \
+              --title "Model assets" \
+              --notes "LiteRT graphs compiled from the official Ultralytics checkpoints. Pinned by assets.lock.json; regenerate by changing assets/models.json."
+          fi
+          # Graph files and their parts by their locked names, plus the derived
+          # inventory. Never the runtime (`wasm/`), which ships with the app, and
+          # never the `.pt` checkpoints, which come from ultralytics/assets.
+          mapfile -t graphs < <(python3 - <<'PY'
+          import json, pathlib
+          lock = json.loads(pathlib.Path('assets.lock.json').read_text())
+          for entry in lock['files']:
+              if entry['path'].startswith('public/litert/'):
+                  print(entry['path'])
+          PY
+          )
+          gh release upload "$ASSET_TAG" "${graphs[@]}" public/litert/manifest.json assets.lock.json --clobber
+
+      - name: Confirm the release carries every published name
+        if: >-
+          steps.need.outputs.needed == 'true' &&
+          steps.inventory.outcome == 'success' &&
+          steps.verify.outcome == 'success' &&
+          github.ref_name == github.event.repository.default_branch &&
+          github.repository == 'ningh-o/yolo.ningh.org'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view "$ASSET_TAG" --json assets --jq '.assets[].name' | sort -u > /tmp/published
+          python3 - <<'PY' > /tmp/expected-names
+          import json, pathlib
+          lock = json.loads(pathlib.Path('assets.lock.json').read_text())
+          for entry in lock['files']:
+              if entry['path'].startswith('public/litert/'):
+                  print(pathlib.Path(entry['path']).name)
+          print('manifest.json')
+          print('assets.lock.json')
+          PY
+          sort -u /tmp/expected-names -o /tmp/expected-names
+          missing=$(comm -13 /tmp/published /tmp/expected-names)
+          if [ -n "$missing" ]; then
+            echo 'the release is missing:' >&2
+            printf '%s\n' "$missing" >&2
+            exit 1
+          fi
+          echo "[assets] the release carries all $(wc -l < /tmp/expected-names) published names"

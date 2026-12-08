@@ -1,0 +1,44 @@
+{
+  "format": "yolo-model-inventory/1",
+  "profiles": {
+    "dev": ["yolo11n", "yolo11n-pose"],
+    "release": [
+      "yolov5nu",
+      "yolov5su",
+      "yolov8n",
+      "yolov8s",
+      "yolo11n",
+      "yolo11s",
+      "yolo26n",
+      "yolo26s",
+      "yolo11n-pose",
+      "yolo11n-obb",
+      "yolo11n-seg",
+      "yolo11n-cls",
+      "yolo26n-pose",
+      "yolo26n-obb",
+      "yolo26n-cls",
+      "yolo26n-sem",
+      "yolo26n-depth"
+    ]
+  },
+  "models": [
+    "yolov5nu",
+    "yolov5su",
+    "yolov8n",
+    "yolov8s",
+    "yolo11n",
+    "yolo11s",
+    "yolo26n",
+    "yolo26s",
+    "yolo11n-pose",
+    "yolo11n-obb",
+    "yolo11n-seg",
+    "yolo11n-cls",
+    "yolo26n-pose",
+    "yolo26n-obb",
+    "yolo26n-cls",
+    "yolo26n-sem",
+    "yolo26n-depth"
+  ]
+}
