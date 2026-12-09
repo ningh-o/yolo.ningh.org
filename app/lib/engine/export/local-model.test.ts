@@ -207,5 +207,5 @@ describe('graph → tflite → decode', () => {
     expect(detections[0]?.label).toBe('class_3');
     expect(detections[0]?.x1).toBeCloseTo(288);
     expect(detections[0]?.y1).toBeCloseTo(224);
-  }, 120_000);
+  });
 });

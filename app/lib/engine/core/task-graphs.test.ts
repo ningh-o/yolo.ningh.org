@@ -70,6 +70,6 @@ describe('bundled task graphs', () => {
         input.dispose();
         model.dispose();
       }
-    }, 120_000);
+    });
   }
 });

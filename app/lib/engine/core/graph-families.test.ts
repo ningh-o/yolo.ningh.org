@@ -30,6 +30,6 @@ describe('raw graph families', () => {
         output?.dispose();
         model.dispose();
       }
-    }, 120_000);
+    });
   }
 });

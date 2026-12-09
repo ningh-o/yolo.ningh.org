@@ -57,37 +57,33 @@ describe('compilePtModel', () => {
   const ptFile = path.join(process.cwd(), '.assets-pt/yolov8n.pt');
   const hasPt = existsSync(ptFile);
 
-  it.skipIf(!hasPt)(
-    'compiles an uploaded official .pt and keeps its labels',
-    async () => {
-      stubEngineAssetsFetch();
-      const bytes = await readFile(ptFile);
-      const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      const result = await compilePtModel(buffer, 'yolov8n.pt');
-      expect(result.reused).toBe(false);
-      expect(result.meta).toMatchObject({
-        source: 'pt',
-        sourceName: 'yolov8n.pt',
-        name: 'yolov8n',
-        task: 'detect',
-      });
-      expect(result.meta.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
-      expect(result.meta.labels).toHaveLength(80);
-      expect(result.meta.inputSize).toBe(640);
-      const stored = await getCompiledModel(result.meta.id);
-      expect(stored?.labels).toEqual(result.meta.labels);
-      const artifact = await compiledModelBytes(result.meta.id);
-      expect(new TextDecoder().decode(new Uint8Array(artifact).subarray(4, 8))).toBe('TFL3');
+  it.skipIf(!hasPt)('compiles an uploaded official .pt and keeps its labels', async () => {
+    stubEngineAssetsFetch();
+    const bytes = await readFile(ptFile);
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const result = await compilePtModel(buffer, 'yolov8n.pt');
+    expect(result.reused).toBe(false);
+    expect(result.meta).toMatchObject({
+      source: 'pt',
+      sourceName: 'yolov8n.pt',
+      name: 'yolov8n',
+      task: 'detect',
+    });
+    expect(result.meta.sourceSha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(result.meta.labels).toHaveLength(80);
+    expect(result.meta.inputSize).toBe(640);
+    const stored = await getCompiledModel(result.meta.id);
+    expect(stored?.labels).toEqual(result.meta.labels);
+    const artifact = await compiledModelBytes(result.meta.id);
+    expect(new TextDecoder().decode(new Uint8Array(artifact).subarray(4, 8))).toBe('TFL3');
 
-      // The same checkpoint uploaded again reuses the stored artifact instead
-      // of writing a second full copy.
-      const again = await compilePtModel(buffer.slice(0), 'renamed.pt');
-      expect(again.reused).toBe(true);
-      expect(again.meta.id).toBe(result.meta.id);
-      expect(await listCompiledModels()).toHaveLength(1);
-    },
-    120_000,
-  );
+    // The same checkpoint uploaded again reuses the stored artifact instead
+    // of writing a second full copy.
+    const again = await compilePtModel(buffer.slice(0), 'renamed.pt');
+    expect(again.reused).toBe(true);
+    expect(again.meta.id).toBe(result.meta.id);
+    expect(await listCompiledModels()).toHaveLength(1);
+  });
 
   it('rejects a file that is not an official-architecture checkpoint', async () => {
     stubEngineAssetsFetch();
@@ -95,38 +91,34 @@ describe('compilePtModel', () => {
     await expect(compilePtModel(text.slice().buffer, 'custom.pt')).rejects.toThrow();
   });
 
-  it.skipIf(!hasPt)(
-    'compiles fresh when a dedupe hit has short bytes',
-    async () => {
-      stubEngineAssetsFetch();
-      const bytes = await readFile(ptFile);
-      const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-      const sourceSha256 = await sha256Hex(buffer);
-      await createCompiledModel(
-        {
-          id: 'local_broken',
-          name: 'Broken',
-          sourceName: 'yolov8n.pt',
-          source: 'pt',
-          modelId: 'yolov8n',
-          labels: Array.from({ length: 80 }, (_, index) => `class_${index}`),
-          task: 'detect',
-          inputSize: 640,
-          decoder: 'yolov8',
-          bytes: 999,
-          createdAt: 1,
-          sourceSha256,
-        },
-        new Uint8Array([1, 2, 3, 4]).buffer,
-      );
+  it.skipIf(!hasPt)('compiles fresh when a dedupe hit has short bytes', async () => {
+    stubEngineAssetsFetch();
+    const bytes = await readFile(ptFile);
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    const sourceSha256 = await sha256Hex(buffer);
+    await createCompiledModel(
+      {
+        id: 'local_broken',
+        name: 'Broken',
+        sourceName: 'yolov8n.pt',
+        source: 'pt',
+        modelId: 'yolov8n',
+        labels: Array.from({ length: 80 }, (_, index) => `class_${index}`),
+        task: 'detect',
+        inputSize: 640,
+        decoder: 'yolov8',
+        bytes: 999,
+        createdAt: 1,
+        sourceSha256,
+      },
+      new Uint8Array([1, 2, 3, 4]).buffer,
+    );
 
-      const result = await compilePtModel(buffer, 'yolov8n.pt');
-      expect(result.reused).toBe(false);
-      expect(result.meta.id).not.toBe('local_broken');
-      expect(result.meta.bytes).toBeGreaterThan(4);
-    },
-    120_000,
-  );
+    const result = await compilePtModel(buffer, 'yolov8n.pt');
+    expect(result.reused).toBe(false);
+    expect(result.meta.id).not.toBe('local_broken');
+    expect(result.meta.bytes).toBeGreaterThan(4);
+  });
 });
 
 describe('storage quota failures', () => {

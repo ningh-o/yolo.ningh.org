@@ -21,5 +21,5 @@ describe('engine batch dimension', () => {
     input.dispose();
     output?.dispose();
     model.dispose();
-  }, 120_000);
+  });
 });

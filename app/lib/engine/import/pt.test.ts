@@ -170,33 +170,29 @@ describe('engine .pt templates', () => {
     }
   });
 
-  it.skipIf(!hasFixture)(
-    'parses an official .pt and compiles its graph',
-    async () => {
-      const raw = readFileSync(fixture!);
-      const buffer = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
-      const info = inspectPtCheckpoint(buffer, path.basename(fixture!));
-      expect(info.templateId).toBe('yolov8n');
-      expect(info.numClasses).toBe(80);
-      expect(info.stateDict.size).toBeGreaterThan(100);
-      expect(info.stateDict.get('model.0.conv.weight')?.length).toBe(16 * 3 * 3 * 3);
+  it.skipIf(!hasFixture)('parses an official .pt and compiles its graph', async () => {
+    const raw = readFileSync(fixture!);
+    const buffer = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+    const info = inspectPtCheckpoint(buffer, path.basename(fixture!));
+    expect(info.templateId).toBe('yolov8n');
+    expect(info.numClasses).toBe(80);
+    expect(info.stateDict.size).toBeGreaterThan(100);
+    expect(info.stateDict.get('model.0.conv.weight')?.length).toBe(16 * 3 * 3 * 3);
 
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = (async (url: string | URL | Request) => {
-        const name = String(url).split('/').pop() ?? '';
-        return new Response(readFileSync(path.join(process.cwd(), 'public/engine/templates', name)), { status: 200 });
-      }) as typeof fetch;
-      try {
-        const compiled = await importPtCheckpoint(buffer, path.basename(fixture!));
-        expect(compiled.graph.modelId).toContain('yolov8n');
-        expect(compiled.graph.initializers.length).toBeGreaterThan(100);
-        expect(compiled.weights.byteLength).toBe(compiled.graph.weightBytes);
-      } finally {
-        globalThis.fetch = originalFetch;
-      }
-    },
-    120_000,
-  );
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string | URL | Request) => {
+      const name = String(url).split('/').pop() ?? '';
+      return new Response(readFileSync(path.join(process.cwd(), 'public/engine/templates', name)), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const compiled = await importPtCheckpoint(buffer, path.basename(fixture!));
+      expect(compiled.graph.modelId).toContain('yolov8n');
+      expect(compiled.graph.initializers.length).toBeGreaterThan(100);
+      expect(compiled.weights.byteLength).toBe(compiled.graph.weightBytes);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 
   it('folds BatchNorm with the module epsilon, defaulting to 1e-3', () => {
     const state = {
@@ -246,48 +242,38 @@ describe('engine .pt templates', () => {
     expect(info.numClasses).toBe(1);
   });
 
-  it.skipIf(!hasS)(
-    'prefers the checkpoint YAML over a misleading file name',
-    async () => {
-      const buffer = readCheckpoint(sFixture);
-      const info = inspectPtCheckpoint(buffer, 'yolo11n.pt');
-      expect(info.templateId).toBe('yolo11s');
-      expect(info.size).toBe('s');
-      const restore = stubTemplateFetch();
-      try {
-        const compiled = await importPtCheckpoint(buffer, 'yolo11n.pt');
-        expect(compiled.graph.size).toBe('s');
-        expect(compiled.graph.family).toBe('v11');
-      } finally {
-        restore();
-      }
-    },
-    120_000,
-  );
+  it.skipIf(!hasS)('prefers the checkpoint YAML over a misleading file name', async () => {
+    const buffer = readCheckpoint(sFixture);
+    const info = inspectPtCheckpoint(buffer, 'yolo11n.pt');
+    expect(info.templateId).toBe('yolo11s');
+    expect(info.size).toBe('s');
+    const restore = stubTemplateFetch();
+    try {
+      const compiled = await importPtCheckpoint(buffer, 'yolo11n.pt');
+      expect(compiled.graph.size).toBe('s');
+      expect(compiled.graph.family).toBe('v11');
+    } finally {
+      restore();
+    }
+  });
 
-  it.skipIf(!hasSeg)(
-    'imports learned segmentation proto weights instead of baking them',
-    async () => {
-      const buffer = readCheckpoint(segFixture);
-      const info = inspectPtCheckpoint(buffer, 'yolo11n-seg.pt');
-      const expected = info.stateDict.get('model.23.proto.upsample.weight');
-      expect(expected).toBeDefined();
-      const restore = stubTemplateFetch();
-      try {
-        const compiled = await importPtCheckpoint(buffer, 'yolo11n-seg.pt');
-        const initializer = compiled.graph.initializers.find(
-          (entry) => entry.name === 'model.23.proto.upsample.weight',
-        );
-        expect(initializer?.trainable).toBe(true);
-        if (!initializer || !expected) throw new Error('The segmentation proto weights were not imported.');
-        const values = new Float32Array(compiled.weights, initializer.offset, initializer.length);
-        expect(Array.from(values)).toEqual(Array.from(expected));
-      } finally {
-        restore();
-      }
-    },
-    120_000,
-  );
+  it.skipIf(!hasSeg)('imports learned segmentation proto weights instead of baking them', async () => {
+    const buffer = readCheckpoint(segFixture);
+    const info = inspectPtCheckpoint(buffer, 'yolo11n-seg.pt');
+    const expected = info.stateDict.get('model.23.proto.upsample.weight');
+    expect(expected).toBeDefined();
+    const restore = stubTemplateFetch();
+    try {
+      const compiled = await importPtCheckpoint(buffer, 'yolo11n-seg.pt');
+      const initializer = compiled.graph.initializers.find((entry) => entry.name === 'model.23.proto.upsample.weight');
+      expect(initializer?.trainable).toBe(true);
+      if (!initializer || !expected) throw new Error('The segmentation proto weights were not imported.');
+      const values = new Float32Array(compiled.weights, initializer.offset, initializer.length);
+      expect(Array.from(values)).toEqual(Array.from(expected));
+    } finally {
+      restore();
+    }
+  });
 
   it('rejects a non-ZIP file with the specific message', () => {
     const bytes = new TextEncoder().encode('not a checkpoint');

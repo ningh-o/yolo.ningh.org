@@ -31,5 +31,5 @@ describe('real engine graph smoke', () => {
       output?.dispose();
       model.dispose();
     }
-  }, 120_000);
+  });
 });
