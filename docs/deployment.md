@@ -40,8 +40,8 @@ No server, no database, no Worker runtime, no API.
 The deployment target is **Cloudflare Workers static assets**. `wrangler.jsonc`
 points at `build/client`, has no script or binding, uses the prerendered
 `404.html` for unknown paths (`not_found_handling: "404-page"`), and attaches
-`yolo.ningh.org` with `custom_domain: true`. The default `workers.dev` hostname
-remains available for smoke checks:
+`yolo.ningh.org` with `custom_domain: true`. The deployment is intentionally
+custom-domain only (`workers_dev: false`):
 
 ```bash
 pnpm build

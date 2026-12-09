@@ -1,6 +1,8 @@
 {
   "name": "yolo-lab",
   "compatibility_date": "2026-11-27",
+  // Production is custom-domain only; do not enable the workers.dev fallback.
+  "workers_dev": false,
   // The site is prerendered; this Worker only serves build/client as static
   // assets. No script, no bindings, no runtime. `public/_headers` (copied into
   // build/client) is honoured by Workers static assets and sets the cache
@@ -9,7 +11,6 @@
     "directory": "./build/client",
     "not_found_handling": "404-page"
   },
-  // Provision and attach the production hostname on every deploy. The default
-  // workers.dev URL remains available as a smoke-check address.
+  // Provision and attach the production hostname on every deploy.
   "routes": [{ "pattern": "yolo.ningh.org", "custom_domain": true }]
 }
