@@ -39,11 +39,11 @@ non-classification default and does not override the 224 px classification
 rule. The `litert-manifest.json` record the export writes carries the input size
 per file.
 
-The graphs published in `assets-v1` today were exported before this rule
-existed; `yolo11n-cls` and `yolo26n-cls` run at 640 px until the next maintainer
-export and release. This changes the bytes, so the lock must be regenerated and
-the release republished together (see below); do not expect the old and new
-classification graphs to have the same digest.
+Classification graphs produced by the current exporter run at 224 px. Older
+artifacts may still carry a 640 px inventory entry, so consumers must read
+`manifest.json` instead of assuming either resolution. Moving an older graph to
+224 px changes the model bytes, so its lock and release must change together;
+do not expect the old and new classification graphs to have the same digest.
 
 Medium/large/x-large are deliberately not bundled: 20 graphs would be ~4.4 GB.
 The zoo lists them from `app/lib/model-catalog.ts`, links the official `.pt`, and
@@ -167,6 +167,13 @@ re-exports every graph and publishes it. The workflow installs
 `requirements-export.txt` (the pinned `ultralytics` / `litert-torch` / `torchao`
 set) and requires the re-export to reproduce the committed lock **byte for
 byte**; export on your machine with the same file before committing a lock.
+
+After every export, `scripts/export-tflite.py` normalizes the appended
+`metadata.json` and its ZIP entry to a fixed timestamp and stores the JSON
+uncompressed. The TFLite flatbuffer prefix is untouched. This removes the
+wall-clock dates and compressor differences that would otherwise change every
+file's digest on every run, and is what makes the byte-for-byte gate
+reproducible. Do not bypass `normalize_tflite_metadata` when producing a lock.
 
 On a first publish where the lock does not match the new export yet (for
 example after the classification 224 px change), run the export and

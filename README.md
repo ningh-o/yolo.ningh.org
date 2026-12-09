@@ -47,8 +47,8 @@ pnpm preview      # serve the built site
 `pnpm assets:fetch:release`; `pnpm test` fetches it automatically, and
 `pnpm build` refuses to run without it.
 
-Node 22.22+ and pnpm 10+. Python is only needed by a maintainer re-exporting
-the LiteRT graphs, never at runtime.
+Node 22.22+ and pnpm 10+. Python 3 is needed by the exporter's unit test and
+by a maintainer re-exporting the LiteRT graphs, never at runtime.
 
 ## Model assets
 

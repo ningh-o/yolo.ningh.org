@@ -4,28 +4,28 @@
   "files": [
     {
       "path": "public/litert/yolo11n-cls.tflite",
-      "bytes": 11314782,
-      "sha256": "bf902294b9b91b99b279bc676c71216241fc63c7393f932c1b4f9248042d1664"
+      "bytes": 11327271,
+      "sha256": "001a8008cf823daddf4c0424ec9dac712538972a9d9b02e07f840820d68441df"
     },
     {
       "path": "public/litert/yolo11n-obb.tflite",
-      "bytes": 10939625,
-      "sha256": "9d87bd5dfa8b3478d2fb8a4914242f0bcd36e8c313d4de7824d778b31a29d698"
+      "bytes": 10939947,
+      "sha256": "26aeaf7801c0a3fa0801dae7f2bcc3003e30d3fd99506b4884d73eb2be393156"
     },
     {
       "path": "public/litert/yolo11n-pose.tflite",
-      "bytes": 11880097,
-      "sha256": "6ea679c176f03f53b6eadd33b54a430235cfda260a47c20574b716f9b0bc356b"
+      "bytes": 11880309,
+      "sha256": "4bfb5dd219b1d172ff2b683a859b90c2f0683d6c84bbe87b3ec5a17371b5e2b6"
     },
     {
       "path": "public/litert/yolo11n-seg.tflite",
-      "bytes": 11799724,
-      "sha256": "3c1de2c7164176b7fe52a3477ae9ee8eacee3bab0a0978cc75c8f63478373e35"
+      "bytes": 11800671,
+      "sha256": "18347b28e52b25d912aba6bd47996493283416507d3d316c1d23adf387d7c193"
     },
     {
       "path": "public/litert/yolo11n.tflite",
-      "bytes": 10763698,
-      "sha256": "89cb6e4781d56759869bbc23b70e6febefde0e01ff2fa591454dd9d2fcacc31b"
+      "bytes": 10764645,
+      "sha256": "209d44eba5fc640d8631c7ec1d40f65649248b0a0f9aa149d9984fdf7c7ac345"
     },
     {
       "path": "public/litert/yolo11s.tflite.part-00",
@@ -34,38 +34,38 @@
     },
     {
       "path": "public/litert/yolo11s.tflite.part-01",
-      "bytes": 17102380,
-      "sha256": "dc338785b654f5d3cf79f914ce0b344495cc4c8ce4eb05d77e6b0ad52e266818"
+      "bytes": 17103325,
+      "sha256": "a5e4605a4eb1e007d0d9b1e0733834f8afbfe1e25c000af28c8e017b9c448ab0"
     },
     {
       "path": "public/litert/yolo26n-cls.tflite",
-      "bytes": 11314781,
-      "sha256": "bb27503a09ebfa1c464835e6319726d2d46dbe68a95e1d5c773ce8f5936b4548"
+      "bytes": 11327271,
+      "sha256": "59bb3923790b8e714d4112f54613b936b5d48950f76af016a81c8695997f65ad"
     },
     {
       "path": "public/litert/yolo26n-depth.tflite",
-      "bytes": 20831205,
-      "sha256": "809e50d8c2c9b240c633637e8c989c80ba2339d0cda0bb47f8d3eca56be038d4"
+      "bytes": 20831427,
+      "sha256": "7ee36a74fb3cfe7bcbd3e61fae27f1004f7738941c55e9664ba880bb0cc0e766"
     },
     {
       "path": "public/litert/yolo26n-obb.tflite",
-      "bytes": 10145812,
-      "sha256": "8ff67cd175b61a725d2f77cfe08c74848710219e5da7b160d652c220fba25a74"
+      "bytes": 10146163,
+      "sha256": "a89cfac4e2ee89b92e02025d20f616b3a98f59e6f2ca6e1a6f6603d2b16cc326"
     },
     {
       "path": "public/litert/yolo26n-pose.tflite",
-      "bytes": 12155593,
-      "sha256": "fa6bee9e5f8bb71ff0b8aa5350963d520f97cc4b7dd9540dc362ef0a441b80da"
+      "bytes": 12155989,
+      "sha256": "699dcfdc769d8e7a46131c8970435f5aea3474534d7de65c98ef9db6d563c825"
     },
     {
       "path": "public/litert/yolo26n-sem.tflite",
-      "bytes": 6331002,
-      "sha256": "7de062efcce79d7135a05a78bef45fe92a0ebb1ce690aa7601b66df6d9dd1b8d"
+      "bytes": 6331343,
+      "sha256": "9b1cb7cccdc340de42015abe82b09eacffa4e67da6d0887bcc69ead0780805ff"
     },
     {
       "path": "public/litert/yolo26n.tflite",
-      "bytes": 9970395,
-      "sha256": "609dd8c5d70947dfe428c2cb31324fe898b4b676de521fc727d0c23aa0e88a51"
+      "bytes": 9971343,
+      "sha256": "6375484be8d394fd7d61f7f6564d873636a1402736dd2eeb0c7f897dcfff9a0e"
     },
     {
       "path": "public/litert/yolo26s.tflite.part-00",
@@ -74,13 +74,13 @@
     },
     {
       "path": "public/litert/yolo26s.tflite.part-01",
-      "bytes": 17347932,
-      "sha256": "b9a2f0e72a87198487709aeb5897b37a1a91a05d3877001fe021b8730cd73323"
+      "bytes": 17348879,
+      "sha256": "071dea9e99479402e7d3d6544a470926175f594f0ad9dc624d06c78c500cf070"
     },
     {
       "path": "public/litert/yolov5nu.tflite",
-      "bytes": 10848669,
-      "sha256": "5b515305d42d4f087fce62f615ece4e111c7fe2a0fb4094e4ad8ddf8072f071b"
+      "bytes": 10849587,
+      "sha256": "f870e7ad4a8faec3a35fe183a2a26ecc70595556e446f1f3a6fe52490be59e5a"
     },
     {
       "path": "public/litert/yolov5su.tflite.part-00",
@@ -89,13 +89,13 @@
     },
     {
       "path": "public/litert/yolov5su.tflite.part-01",
-      "bytes": 15850493,
-      "sha256": "fad9d9d1415eb356eb30dd5f0cba7c52f04dadd687e7c30c251236f13d8bd082"
+      "bytes": 15851411,
+      "sha256": "4e46ac1ee6b447b6cb9b0fc92b5a2bc01340afa4e2d4c80b241dddfeaa73f3c7"
     },
     {
       "path": "public/litert/yolov8n.tflite",
-      "bytes": 12841242,
-      "sha256": "a755c2db448631784451659c82a09539a02701c64ae9e8af319c454ad5e7b73a"
+      "bytes": 12842159,
+      "sha256": "de81aa68cb294ed271ac2fd951d6a66a34154c5f2efbdb2eb7b090eb808f0935"
     },
     {
       "path": "public/litert/yolov8s.tflite.part-00",
@@ -109,8 +109,8 @@
     },
     {
       "path": "public/litert/yolov8s.tflite.part-02",
-      "bytes": 2917010,
-      "sha256": "ef797977c2af84216c84b75b323ab371f9134d0a3c3e9061b22f49afdef94153"
+      "bytes": 2917927,
+      "sha256": "be177256dc7efea10d781419d647d0ca8fcc01eb61f4cbebd0520f746103486f"
     },
     {
       "path": ".assets-pt/yolov5nu.pt",

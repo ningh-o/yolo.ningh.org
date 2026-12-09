@@ -199,6 +199,9 @@ that needs a shared change reports it; it does not make it.
   and fails with one message when the checkpoints are missing. Add a model to
   `assets/models.json`, then `pnpm assets:lock` (and `pnpm assets:pack` + a
   release). `YOLO_ASSETS_BASE_URL` selects a mirror for the LiteRT set.
+  `scripts/export-tflite.py` normalizes appended metadata timestamps after
+  every export so the byte-for-byte lock check is reproducible; do not bypass
+  that normalization when producing or repinning graphs.
 - A local model's metadata (labels, `task`, `inputSize`, `decoder`) lives in
   `yolo-engine` next to its `.tflite` bytes. The worker loads it from an
   `ArrayBuffer`; never re-derive a local model's class list from its file name.

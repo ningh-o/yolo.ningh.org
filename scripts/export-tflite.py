@@ -20,6 +20,10 @@ so a local export must use it too (a maintainer's bytes have to match CI's).
 `torchao==0.17.0` (0.18 raises "duplicate registrations for
 aten.miopen_batch_norm" on torch's inductor decompositions).
 
+Every exported file is passed through `normalize_tflite_metadata`: the
+flatbuffer is preserved byte for byte, while the appended metadata JSON and ZIP
+timestamps use a fixed sentinel. This makes full-file hashes reproducible on CI.
+
 Input size follows the checkpoint: classification (`-cls`) checkpoints are
 trained at 224 px and every other bundled task at the `--imgsz` default (640).
 Exporting a classifier at 640 measurably degrades its predictions, so the
@@ -41,13 +45,22 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import sys
 from pathlib import Path
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 INVENTORY = ROOT / "assets/models.json"
 CLASSIFICATION_INPUT_SIZE = 224
+# Ultralytics appends a ZIP containing metadata.json to each flatbuffer. Both
+# the JSON date and the ZIP entry timestamp otherwise capture wall time, making
+# byte-for-byte CI verification fail after every export. Use a deterministic
+# sentinel date and store the small JSON entry uncompressed so Python/zlib
+# versions cannot change the bytes either.
+REPRODUCIBLE_METADATA_DATE = "1980-01-01T00:00:00+00:00"
+REPRODUCIBLE_ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 
 
 def bundled_models() -> list[str]:
@@ -103,6 +116,45 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def normalize_tflite_metadata(path: Path) -> Path:
+    """Make the appended metadata deterministic without touching the flatbuffer.
+
+    A raw flatbuffer has no appended ZIP and is already left unchanged. An
+    unexpected archive is rejected rather than silently dropping entries.
+    """
+    data = path.read_bytes()
+    try:
+        with ZipFile(io.BytesIO(data), "r") as archive:
+            entries = archive.infolist()
+            if len(entries) != 1 or entries[0].filename != "metadata.json":
+                raise ValueError(f"{path.name}: expected only appended metadata.json")
+            source = entries[0]
+            metadata = json.loads(archive.read(source))
+            if not isinstance(metadata, dict):
+                raise ValueError(f"{path.name}: metadata.json must contain an object")
+            prefix = data[: source.header_offset]
+            archive_comment = archive.comment
+    except BadZipFile:
+        return path
+
+    metadata["date"] = REPRODUCIBLE_METADATA_DATE
+    output = io.BytesIO()
+    with ZipFile(output, "w") as archive:
+        normalized = ZipInfo(source.filename, date_time=REPRODUCIBLE_ZIP_DATE)
+        normalized.compress_type = ZIP_STORED
+        normalized.create_system = source.create_system
+        normalized.create_version = source.create_version
+        normalized.extract_version = source.extract_version
+        normalized.internal_attr = source.internal_attr
+        normalized.external_attr = source.external_attr
+        normalized.comment = source.comment
+        normalized.extra = b""
+        archive.comment = archive_comment
+        archive.writestr(normalized, json.dumps(metadata).encode("utf-8"))
+    path.write_bytes(prefix + output.getvalue())
+    return path
+
+
 def export_one(model_id: str, pt_dir: Path, out_dir: Path, imgsz: int, quantize: str) -> Path:
     from ultralytics import YOLO
 
@@ -147,7 +199,7 @@ def main() -> None:
     for model_id in selected:
         imgsz = input_size_for(model_id, args.imgsz)
         print(f"[tflite] {model_id}: exporting at {imgsz} px", flush=True)
-        path = export_one(model_id, args.pt_dir, args.out, imgsz, args.quantize)
+        path = normalize_tflite_metadata(export_one(model_id, args.pt_dir, args.out, imgsz, args.quantize))
         size = path.stat().st_size
         if args.max_bytes and size > args.max_bytes:
             fail(f"{model_id}: {size} bytes exceeds the {args.max_bytes} byte limit")
