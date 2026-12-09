@@ -8,5 +8,8 @@
   "assets": {
     "directory": "./build/client",
     "not_found_handling": "404-page"
-  }
+  },
+  // Provision and attach the production hostname on every deploy. The default
+  // workers.dev URL remains available as a smoke-check address.
+  "routes": [{ "pattern": "yolo.ningh.org", "custom_domain": true }]
 }

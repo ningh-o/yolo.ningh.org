@@ -140,8 +140,9 @@ no-push rule above. See [docs/deployment.md](docs/deployment.md).
 - Root `app/root.tsx` owns the document, `<Meta/>`, `<Links/>`,
   `<ScrollRestoration/>`, `<Scripts/>` and the error boundary.
 - Build output: `build/client` is the site. `build/server` is not deployed.
-  `wrangler.jsonc` points at `build/client` (Cloudflare Workers static assets);
-  there is no SPA rewrite. `public/_headers` (copied to `build/client/_headers`)
+  `wrangler.jsonc` points at `build/client` (Cloudflare Workers static assets)
+  and attaches `yolo.ningh.org` with `custom_domain: true`; there is no SPA
+  rewrite. `public/_headers` (copied to `build/client/_headers`)
   makes only hashed `/assets/*` immutable and marks both manifests
   `max-age=0, must-revalidate`; do not add overlapping rules or a long cache
   for the stable-named graphs and weight files (the file inherits every
