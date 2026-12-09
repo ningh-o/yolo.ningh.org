@@ -18,10 +18,10 @@ export default defineConfig({
     globalSetup: ['./app/test/global-setup.ts'],
     include: ['app/**/*.test.{ts,tsx}', 'content/**/*.test.ts', 'scripts/**/*.test.mjs'],
     exclude: ['node_modules', 'build'],
-    // Real graph JSON + weight parts are loaded and executed in the graph suites. A single
-    // 640px graph run is ~15-20 s on an M-series laptop, so a 20 s budget timed
-    // out on a 2-core CI runner; this only guards against a hung test.
-    testTimeout: 120_000,
+    // Real graph JSON + weight parts are executed in the graph suites. Parallel
+    // CPU-only CI runs have exceeded 190 s, so 300 s guards a genuinely hung
+    // test without failing a slow but healthy graph execution.
+    testTimeout: 300_000,
     // `pnpm test` measures coverage; the graph suites dominate runtime and the
     // prerender-only shells are covered by `pnpm build` + `check-deploy`.
     coverage: {
