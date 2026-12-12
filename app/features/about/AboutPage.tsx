@@ -338,8 +338,8 @@ export default function AboutPage() {
             <p>
               {pick(
                 language,
-                'Every model runs in your browser. The bundled presets load straight from this site; a `.pt` you upload is converted in the tab and cached on this device, never uploaded anywhere.',
-                '每个模型都运行在你的浏览器里。内置预置模型直接从本站加载；你上传的 `.pt` 会在标签页内转换并缓存在本设备，不会被上传到任何地方。',
+                'Every model runs in your browser. A bundled preset is downloaded once and then served from this device; a `.pt` you upload is converted in the tab and cached on this device too. Nothing is ever uploaded.',
+                '每个模型都运行在你的浏览器里。内置预置模型首次下载后会保存在本设备；你上传的 `.pt` 同样在标签页内转换并缓存在本设备。任何内容都不会被上传。',
               )}
             </p>
             <p>
@@ -422,8 +422,8 @@ export default function AboutPage() {
           title={pick(language, 'Local storage', '本地存储')}
           subtitle={pick(
             language,
-            'IndexedDB stores compiled models and their bytes; localStorage stores language, lesson progress and the playground’s remembered model selection.',
-            'IndexedDB 保存已编译模型及其字节；localStorage 保存语言、课程进度与实验台记住的模型选择。',
+            'IndexedDB stores the bundled graphs already downloaded and the models you compiled; localStorage stores language, lesson progress and the playground’s remembered model selection.',
+            'IndexedDB 保存已下载的内置计算图与你编译的模型；localStorage 保存语言、课程进度与实验台记住的模型选择。',
           )}
         >
           <div className="mb-2 flex items-baseline justify-between gap-3">
@@ -475,8 +475,8 @@ export default function AboutPage() {
             <p className="mt-2 text-[11px] leading-relaxed text-[var(--color-signal)]" role="status">
               {pick(
                 language,
-                'All local data was deleted. Compiled models, lesson progress and the language setting are gone.',
-                '所有本地数据已删除：已编译模型、课程进度与语言设置均已清除。',
+                'All local data was deleted. Compiled models, downloaded graphs, lesson progress and the language setting are gone.',
+                '所有本地数据已删除：已编译模型、已下载的内置计算图、课程进度与语言设置均已清除。',
               )}
             </p>
           )}

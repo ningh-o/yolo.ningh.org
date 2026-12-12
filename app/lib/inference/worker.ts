@@ -16,6 +16,7 @@ import type { DecoderKind } from '@/lib/types';
 import type { Letterbox } from '@/lib/vision';
 import { decodeDetections, type OutputTensor } from './decoder';
 import { fetchParts, verifyModelBytes } from './download';
+import { graphCacheKey, readCachedGraph, writeCachedGraph } from './graph-cache';
 import { isTaskHead, type LitertTask, litertWasmBase } from './litert-assets';
 import { createLitertRuntime, type LitertRuntime } from './litert-session';
 import type { RuntimeReport, WorkerRequest, WorkerResponse } from './protocol';
@@ -59,6 +60,9 @@ let depthRange: { min: number; max: number } | null = null;
 /** Frame size that `depthRange` belongs to; a new still image starts fresh. */
 let depthFrame: { width: number; height: number } | null = null;
 
+/** How often the worker tells the main thread it is still alive while loading. */
+const RUNTIME_HEARTBEAT_MS = 4_000;
+
 function post(message: WorkerResponse, transfer?: Transferable[]): void {
   scope.postMessage(message, transfer);
 }
@@ -72,14 +76,26 @@ async function readModelBytes(
     if (bytes.byteLength === 0) throw new Error('The model file is empty.');
     return bytes;
   }
+  const source = request.source;
+  // A bundled graph is downloaded once per browser: the manifest digest is the
+  // cache key, so a release that replaces the file is downloaded again.
+  const key = graphCacheKey(request.ref, source);
+  if (key) {
+    const cached = await readCachedGraph(key);
+    if (cached) {
+      post({ type: 'progress', requestId: request.requestId, phase: 'model', loaded: key.bytes, total: key.bytes });
+      return cached;
+    }
+  }
   const bytes = await fetchParts({
-    parts: request.source.parts,
-    totalBytes: request.source.bytes,
+    parts: source.parts,
+    totalBytes: source.bytes,
     ...(signal ? { signal } : {}),
     onProgress: (loaded, total) =>
       post({ type: 'progress', requestId: request.requestId, phase: 'model', loaded, total }),
   });
-  await verifyModelBytes(bytes, request.source.bytes, request.source.sha256);
+  await verifyModelBytes(bytes, source.bytes, source.sha256);
+  if (key) await writeCachedGraph(key, bytes);
   return bytes;
 }
 
@@ -130,17 +146,37 @@ async function init(request: Extract<WorkerRequest, { type: 'init' }>, signal?: 
   // runtime is loaded (the callback fires inside `createLitertRuntime`).
   post({ type: 'progress', requestId: request.requestId, phase: 'runtime', loaded: 0, total: 0 });
 
-  const runtime: LitertRuntime = await createLitertRuntime({
-    bytes,
-    wasmBase: litertWasmBase(request.baseUrl),
-    preferred: request.preferredBackend,
-    webgpu: hasWebGpu(),
-    inputSize,
-    task,
-    onRuntimeReady: () => {
-      post({ type: 'progress', requestId: request.requestId, phase: 'compile', loaded: 0, total: 0 });
-    },
-  });
+  // Nothing inside the bootstrap reports bytes, and a slow wasm download is not
+  // a stalled one: the heartbeat is what keeps the main thread's idle watchdog
+  // from recycling a worker that is still making progress.
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const stopHeartbeat = () => {
+    if (heartbeat === undefined) return;
+    clearInterval(heartbeat);
+    heartbeat = undefined;
+  };
+  heartbeat = setInterval(() => {
+    if (request.requestId !== activeRequestId) return;
+    post({ type: 'progress', requestId: request.requestId, phase: 'runtime', loaded: 0, total: 0 });
+  }, RUNTIME_HEARTBEAT_MS);
+
+  let runtime: LitertRuntime;
+  try {
+    runtime = await createLitertRuntime({
+      bytes,
+      wasmBase: litertWasmBase(request.baseUrl),
+      preferred: request.preferredBackend,
+      webgpu: hasWebGpu(),
+      inputSize,
+      task,
+      onRuntimeReady: () => {
+        stopHeartbeat();
+        post({ type: 'progress', requestId: request.requestId, phase: 'compile', loaded: 0, total: 0 });
+      },
+    });
+  } finally {
+    stopHeartbeat();
+  }
   if (request.requestId !== activeRequestId) {
     // A newer init arrived while this one was compiling; its own load owns the
     // session now, so release this generation instead of leaking it.

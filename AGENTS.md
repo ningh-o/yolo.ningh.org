@@ -179,10 +179,19 @@ that needs a shared change reports it; it does not make it.
 ## Data invariants
 
 - Pixel detections from a model are un-letterboxed before they reach the UI.
-- One live IndexedDB database: `yolo-engine` (compiled LiteRT models and their
-  bytes), schema version 1 on this fresh deployment lineage. The status
-  aggregation (`app/components/app-status.tsx`) and the reset must cover
-  everything that lives.
+- One live IndexedDB database: `yolo-engine` (schema version 2), holding the
+  compiled LiteRT models and their bytes in `compiledModels`/`compiledBytes`
+  and the bundled graphs this browser already downloaded in
+  `graphCache`/`graphBytes`, keyed by the manifest's SHA-256 with a 128 MiB LRU
+  budget. Version 1 upgrades in place. The status aggregation
+  (`app/components/app-status.tsx`) and the reset must cover everything that
+  lives. A cache write is best effort: a full quota or private mode must never
+  fail a model load, only skip the memory.
+- A bundled graph is downloaded once per browser. Never re-fetch a graph the
+  manifest digest already covers, and never serve a cached one whose bytes do
+  not match it. Downloads are watched for silence (`STALL_TIMEOUT_MS`), resumed
+  with `Range` where the host allows it, and re-verified against `bytes` and
+  `sha256`; a speed-based timeout is a bug, not a policy.
 - One model is resident in the inference worker at a time. Loads dispose the
   previous session.
 - `public/litert/manifest.json` is generated from the files actually present;

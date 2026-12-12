@@ -228,7 +228,7 @@ describe('inference client manifest failures', () => {
 });
 
 describe('inference client watchdogs', () => {
-  it('times out a stalled load, recycles the worker, and lets the next load spawn one', async () => {
+  it('recycles a silent load, and lets the next load spawn a worker', async () => {
     vi.useFakeTimers();
     try {
       const workers: FakeWorker[] = [];
@@ -239,7 +239,7 @@ describe('inference client watchdogs', () => {
       });
 
       const load = client.loadModel(bufferSource('a'));
-      const stalled = expect(load).rejects.toThrow('Loading the model timed out.');
+      const stalled = expect(load).rejects.toThrow('Loading the model stalled. Check the connection and retry.');
       await vi.advanceTimersByTimeAsync(90_000);
       await stalled;
 
@@ -250,6 +250,50 @@ describe('inference client watchdogs', () => {
       expect(workers).toHaveLength(2);
       ready(workers[1]!, inits(workers[1]!)[0]!.requestId, 'b');
       await expect(next).resolves.toMatchObject({ name: 'b' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a slow load alive as long as the worker reports progress', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new FakeWorker();
+      const client = createInferenceClient(() => worker);
+
+      const load = client.loadModel(bufferSource('a'));
+      const request = inits(worker)[0]!;
+      // Ten minutes of a slow download: a fixed timeout would have killed it.
+      for (let step = 1; step <= 20; step++) {
+        worker.receive({ type: 'progress', requestId: request.requestId, phase: 'model', loaded: step, total: 20 });
+        await vi.advanceTimersByTimeAsync(30_000);
+      }
+      expect(worker.terminated).toBe(false);
+
+      ready(worker, request.requestId, 'a');
+      await expect(load).resolves.toMatchObject({ name: 'a' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the replacement load watched when a superseded load settles late', async () => {
+    vi.useFakeTimers();
+    try {
+      const worker = new FakeWorker();
+      const client = createInferenceClient(() => worker);
+
+      const first = client.loadModel(bufferSource('a')).catch((error: Error) => error);
+      const second = client.loadModel(bufferSource('b'));
+      const stalled = expect(second).rejects.toThrow('Loading the model stalled. Check the connection and retry.');
+      // The superseded load rejects at once and clears its own watchdog.
+      expect(await first).toBeInstanceOf(Error);
+      expect(worker.terminated).toBe(false);
+
+      // The replacement must still be recycled when it goes quiet.
+      await vi.advanceTimersByTimeAsync(90_000);
+      await stalled;
+      expect(worker.terminated).toBe(true);
     } finally {
       vi.useRealTimers();
     }

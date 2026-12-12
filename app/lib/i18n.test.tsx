@@ -124,8 +124,9 @@ describe('localizeError', () => {
       ],
       ['Could not download bus.jpg (HTTP 404).', '无法下载 bus.jpg（HTTP 404）。'],
       ['Could not download bus.jpg (network).', '无法下载 bus.jpg（网络错误）。'],
+      ['Could not download bus.jpg (no data received).', '无法下载 bus.jpg（长时间没有收到数据）。'],
       ['The model download failed its integrity check.', '模型下载未通过完整性校验。'],
-      ['Loading the model timed out.', '模型加载超时。'],
+      ['Loading the model stalled. Check the connection and retry.', '模型加载停滞。请检查网络连接后重试。'],
       ['The model stopped responding; reload it to continue.', '模型停止响应；请重新加载模型以继续。'],
       ['The inference worker crashed. Reload the model to continue.', '推理线程崩溃了。请重新加载模型以继续。'],
       [

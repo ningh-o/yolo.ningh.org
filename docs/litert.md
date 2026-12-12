@@ -78,6 +78,39 @@ at `n`/`s`), or `pose`, `obb`, `seg`, `cls`, `sem`, `depth` for the task heads.
 The inventory only holds graphs the build ships, so a catalogue-only size (`m`,
 `l`, `x`) has no entry and the picker points at the browser compile path.
 
+## Download once, then from this device
+
+`yolo-engine` (IndexedDB, schema version 2) keeps every bundled graph this
+browser has already downloaded, so the second visit reads 6–43 MB from disk
+instead of the wire (`app/lib/inference/graph-cache.ts`):
+
+- the key is the manifest's `sha256` for the model id. A release that replaces a
+  graph changes the digest, so the old copy is never compiled, and an entry
+  whose bytes fail their own digest is dropped and downloaded again;
+- `graphCache` / `graphBytes` hold the metadata and the bytes, with a 128 MiB
+  budget and least-recently-used eviction. A full quota, private mode or a
+  blocked upgrade only means this browser does not remember the graph: the load
+  itself still succeeds;
+- the worker reads the cache before `fetchParts` and writes back only after
+  `verifyModelBytes` passed, so a partial or corrupted download is never stored;
+- the "reset all data" action clears the cache together with the compiled
+  models.
+
+Downloads are watched for **silence**, not speed. An attempt is aborted after
+`STALL_TIMEOUT_MS` (20 s) without a single byte. When the host advertises byte
+ranges (`Accept-Ranges: bytes`), retries resume where the aborted attempt
+stopped with `Range: bytes=N-` (`If-Range` catches a file that changed) and the
+attempt budget resets whenever new bytes are kept; on a host that does not serve
+ranges — including Cloudflare Workers static assets, which answer `Range` with
+`200` and the full file — retries restart the part from byte zero without
+sending `Range` and stop after three failed attempts (`… (no data received)` on
+silence). The assembled artifact is then checked against `bytes` and `sha256`,
+so a resumed download can never mix two releases.
+
+The main thread's load watchdog is idle-based too: the worker reports download
+progress and heartbeats while the wasm boots, and only a long silence (90 s,
+above the downloader's own failure window) recycles it.
+
 ## Runtime bootstrap
 
 `loadLiteRt(directory)` picks a wasm build from the browser's SIMD support and

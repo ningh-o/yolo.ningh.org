@@ -78,11 +78,18 @@ interface Pending {
   timeout?: ReturnType<typeof setTimeout>;
 }
 
-const LOAD_TIMEOUT_MS = 90_000;
+/**
+ * How long a load may stay *silent*. The worker reports download progress and
+ * heartbeats while it boots the runtime, so this only trips when the worker is
+ * genuinely wedged; a slow 20 MB download keeps resetting it. It sits above the
+ * downloader's own failure window (three `STALL_TIMEOUT_MS` windows, ~60 s) so
+ * a dead connection is reported by the downloader, with its file name.
+ */
+const LOAD_IDLE_TIMEOUT_MS = 90_000;
 const DETECT_TIMEOUT_MS = 30_000;
 const CRASH_MESSAGE = 'The inference worker crashed. Reload the model to continue.';
 const DETECT_STALLED_MESSAGE = 'The model stopped responding; reload it to continue.';
-const LOAD_TIMEOUT_MESSAGE = 'Loading the model timed out.';
+const LOAD_STALLED_MESSAGE = 'Loading the model stalled. Check the connection and retry.';
 const INVENTORY_MESSAGE = 'Could not load the LiteRT model inventory. Check your connection and try again.';
 
 interface LoadMeta {
@@ -174,6 +181,8 @@ export function createInferenceClient(spawn: () => WorkerLike): InferenceClient 
   let nextId = 1;
   let loadRequestId = 0;
   let progressHandler: ((progress: LoadProgress) => void) | null = null;
+  /** Re-arms the current load's idle watchdog; set while a load is pending. */
+  let touchLoadWatchdog: (() => void) | null = null;
   let pendingLoadMeta: LoadMeta | null = null;
   let loaded: LoadedModel | null = null;
   const pending = new Map<number, Pending>();
@@ -217,6 +226,8 @@ export function createInferenceClient(spawn: () => WorkerLike): InferenceClient 
       const message = event.data;
       if (message.type === 'progress') {
         if (message.requestId === loadRequestId) {
+          // Bytes and heartbeats are the liveness signal: only silence is a stall.
+          touchLoadWatchdog?.();
           progressHandler?.({ loaded: message.loaded, total: message.total, phase: message.phase });
         }
         return;
@@ -363,7 +374,7 @@ export function createInferenceClient(spawn: () => WorkerLike): InferenceClient 
           }
         } catch (error) {
           // A detached/reused buffer fails synchronously; settle instead of
-          // leaving the load watchdog to fire 90 s later.
+          // leaving the load watchdog to fire later.
           const entry = takePending(requestId);
           pendingLoads.delete(requestId);
           entry?.reject(error instanceof Error ? error : new Error(String(error)));
@@ -371,19 +382,35 @@ export function createInferenceClient(spawn: () => WorkerLike): InferenceClient 
       });
     };
 
-    // A stalled compile or a dead GPU must not leave the caller waiting for a
-    // message that never comes; the worker is recycled so a later load works.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        shutdown(LOAD_TIMEOUT_MESSAGE);
-        reject(new Error(LOAD_TIMEOUT_MESSAGE));
-      }, LOAD_TIMEOUT_MS);
+    // A wedged worker must not leave the caller waiting for a message that
+    // never comes, so the load is watched for *silence*: every progress report
+    // or heartbeat re-arms the timer, and only a long silence is a stall.
+    let watchdog: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    let armWatchdog: (() => void) | null = null;
+    const stalled = new Promise<never>((_resolve, reject) => {
+      const arm = () => {
+        if (settled) return;
+        if (watchdog !== undefined) clearTimeout(watchdog);
+        watchdog = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          reject(new Error(LOAD_STALLED_MESSAGE));
+          shutdown(LOAD_STALLED_MESSAGE);
+        }, LOAD_IDLE_TIMEOUT_MS);
+      };
+      armWatchdog = arm;
+      touchLoadWatchdog = arm;
+      arm();
     });
     try {
-      return await Promise.race([prepareAndLoad(), timeout]);
+      return await Promise.race([prepareAndLoad(), stalled]);
     } finally {
-      clearTimeout(timer);
+      settled = true;
+      // Only the current load owns the shared hook: a superseded load settling
+      // late must not disarm its replacement's watchdog.
+      if (touchLoadWatchdog === armWatchdog) touchLoadWatchdog = null;
+      if (watchdog !== undefined) clearTimeout(watchdog);
     }
   }
 

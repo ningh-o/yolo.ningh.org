@@ -276,7 +276,7 @@ export type LoadErrorAdvice = 'retry' | 'zoo';
 export function loadErrorAdvice(message: string): LoadErrorAdvice | null {
   const text = message.trim();
   if (
-    /^(Could not load the LiteRT model inventory|Could not download |The model download failed its integrity check|Loading the model timed out|The model stopped responding|The inference worker crashed|This browser cannot run the inference worker)/.test(
+    /^(Could not load the LiteRT model inventory|Could not download |The model download failed its integrity check|Loading the model stalled|The model stopped responding|The inference worker crashed|This browser cannot run the inference worker)/.test(
       text,
     )
   ) {

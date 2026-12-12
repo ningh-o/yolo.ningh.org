@@ -63,8 +63,9 @@ the only runtime in it. The worker compiles one `.tflite` graph (WebGPU when
 fully delegated, WASM otherwise), letterboxes frames on an OffscreenCanvas, runs
 the graph, decodes the raw tensor, NMS-suppresses and un-letterboxes back to
 source pixels. The UI only sees `InferenceResult`. Two sources feed it: the
-build's inventory (chunk URLs) and a `.tflite` this browser compiled from a `.pt`
-(an `ArrayBuffer`).
+build's inventory (chunk URLs, served from the browser's copy of the graph when
+it already has one) and a `.tflite` this browser compiled from a `.pt` (an
+`ArrayBuffer`).
 
 **Compile, don't import.** `app/lib/engine/export/` turns an engine graph plus
 weights into that `.tflite` (`exportTfliteModel`) and caches it in `yolo-engine`
@@ -83,11 +84,14 @@ with missing optional metrics.
 **Local data.** No analytics, no uploads, no remote writes. The only network
 requests are static assets: the app shell, the LiteRT graphs and runtime, engine
 graph parts, and the continuous-integration weight release. One IndexedDB
-database holds user data: `yolo-engine` (compiled LiteRT models and their
-bytes), schema version 1 on this fresh deployment lineage. The reset also
-clears the three localStorage keys (language, lesson progress and the
-playground's remembered selection); the status aggregation
-(`components/app-status.tsx`) covers everything that lives.
+database holds everything that persists: `yolo-engine` (schema version 2) keeps
+the compiled LiteRT models and their bytes, and the bundled graphs this browser
+already downloaded, keyed by the manifest's SHA-256 and capped at 128 MiB with
+LRU eviction. Version 1 databases upgrade in place, so compiled models survive.
+The reset also clears the three localStorage keys (language, lesson progress and
+the playground's remembered selection); the status aggregation
+(`components/app-status.tsx`) covers everything that lives and the storage chip
+counts both caches.
 
 ## Visual language
 

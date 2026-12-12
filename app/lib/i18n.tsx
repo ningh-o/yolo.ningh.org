@@ -144,7 +144,7 @@ const ERROR_TEXT_ZH: Record<string, string> = {
   'Could not load the LiteRT model inventory. Check your connection and try again.':
     '无法加载 LiteRT 模型清单。请检查网络连接后重试。',
   'The model download failed its integrity check.': '模型下载未通过完整性校验。',
-  'Loading the model timed out.': '模型加载超时。',
+  'Loading the model stalled. Check the connection and retry.': '模型加载停滞。请检查网络连接后重试。',
   'The model stopped responding; reload it to continue.': '模型停止响应；请重新加载模型以继续。',
   'This browser cannot run the inference worker (OffscreenCanvas is unavailable).':
     '此浏览器无法运行推理线程（OffscreenCanvas 不可用）。',
@@ -195,6 +195,10 @@ const ERROR_PATTERNS_ZH: ReadonlyArray<{ pattern: RegExp; text: (match: RegExpMa
   {
     pattern: /^Could not download (.+) \(network\)\.$/,
     text: (match) => `无法下载 ${match[1]}（网络错误）。`,
+  },
+  {
+    pattern: /^Could not download (.+) \(no data received\)\.$/,
+    text: (match) => `无法下载 ${match[1]}（长时间没有收到数据）。`,
   },
   {
     pattern: /^Could not download (.+) \(HTTP (\d+)\)\.$/,

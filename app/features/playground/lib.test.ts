@@ -287,7 +287,7 @@ describe('deep links and error classification', () => {
     expect(loadErrorAdvice('Could not load the LiteRT model inventory. Check your connection and try again.')).toBe(
       'retry',
     );
-    expect(loadErrorAdvice('Loading the model timed out.')).toBe('retry');
+    expect(loadErrorAdvice('Loading the model stalled. Check the connection and retry.')).toBe('retry');
     expect(loadErrorAdvice('The compiled LiteRT bytes for this model are missing. Compile it again.')).toBe('zoo');
     expect(loadErrorAdvice('That compiled model is no longer stored in this browser.')).toBe('zoo');
     expect(loadErrorAdvice('Not enough storage in this browser for this compiled model.')).toBe('zoo');

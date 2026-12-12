@@ -12,6 +12,8 @@ server at request time:
 
 A model the visitor owns — an official `.pt` — is converted to `.tflite` **in
 the browser** and cached in IndexedDB. No build step and no upload is involved.
+A bundled preset is downloaded once and then read from the same database, keyed
+by the manifest's digest (see [litert.md](litert.md#download-once-then-from-this-device)).
 
 ## What the build ships
 
